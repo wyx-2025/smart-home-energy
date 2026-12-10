@@ -9,8 +9,9 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 from app.engine.climate import next_room_temp, outdoor_temp
-from app.engine.domain import DeviceClass, DomainError, OutdoorMode
+from app.engine.domain import DeviceClass, DomainError, OutdoorMode, PriorityHold, Schedule
 from app.engine.load_manager import Allocation, allocate, choose_interruptions
+from app.engine.occupancy import VACANCY_GRACE_MINUTES, effectively_occupied
 from app.engine.scheduler import Scheduler, Timer, TimerKind, next_daily
 from app.engine.state import SimulationState
 from app.engine.status import TIMED_CLASSES
@@ -50,7 +51,12 @@ class Engine:
         self.handlers: dict[TimerKind, TimerHandler] = {
             TimerKind.ROUTINE_MOVE: self._on_routine_move,
             TimerKind.RUN_COMPLETE: self._on_run_complete,
+            TimerKind.VACANCY_EXPIRY: self._on_vacancy_expiry,
+            TimerKind.HOLD_START: self._on_hold_start,
+            TimerKind.HOLD_END: self._on_hold_end,
+            TimerKind.SCHEDULED_START: self._on_scheduled_start,
         }
+        self._schedule_counter = 0  # 產生排程 id 用
         self._schedule_routines()
         self.state.outdoor_temp_c = outdoor_temp(state.household, state.minute)
         self._update_thermostats()
@@ -125,8 +131,8 @@ class Engine:
     # ---------------------------------------------------------- 負載管理
 
     def occupied_rooms(self) -> set[str]:
-        """有效佔用的房間。目前 = 有住戶在場的房間；寬限與優先保留在第 8 步加入。"""
-        return {r.location for r in self.state.residents.values() if r.location is not None}
+        """有效佔用的房間（有人、寬限中、或優先保留生效中）。"""
+        return effectively_occupied(self.state)
 
     def reallocate(self) -> Allocation:
         """重新分配電力並套用結果：更新 granted、啟動新運轉、處理被拒絕的請求。"""
@@ -188,6 +194,19 @@ class Engine:
 
     def request_level(self, device_id: str, level: int) -> RequestResult:
         """住戶開關裝置或調整檔位。請求不會直接生效，而是交給負載管理器（提案 3）。"""
+        self._apply_request(device_id, level)
+        result = self.reallocate()
+        device = self.state.devices[device_id]
+        return RequestResult(
+            device_id=device_id,
+            accepted=device.desired_level > 0 and device.granted_level == device.desired_level,
+            granted_level=device.granted_level,
+            queued=device_id in self.state.deferred_queue,
+            refused=device_id in result.refused,
+        )
+
+    def _apply_request(self, device_id: str, level: int) -> None:
+        """驗證請求並更新 desired / 佇列，但不重新分配（排程啟動在 tick 中也會用到）。"""
         device = self.state.devices.get(device_id)
         if device is None:
             raise DomainError(f"找不到裝置 {device_id}")
@@ -211,15 +230,6 @@ class Engine:
         else:  # DEFERRABLE：先排進佇列尾端，再由負載管理器決定能否馬上啟動（提案 6.4）
             device.desired_level = level
             self.state.deferred_queue.append(device_id)
-
-        result = self.reallocate()
-        return RequestResult(
-            device_id=device_id,
-            accepted=device.desired_level > 0 and device.granted_level == device.desired_level,
-            granted_level=device.granted_level,
-            queued=device_id in self.state.deferred_queue,
-            refused=device_id in result.refused,
-        )
 
     def _require_queued(self, device_id: str) -> None:
         """佇列指令只能用在正在排隊的裝置上，否則拋出錯誤（提案 6.9 Invalid input）。"""
@@ -264,6 +274,98 @@ class Engine:
         device.remaining_minutes = None
         device.started_at = None
 
+    # ---------------------------------------------------------- 住戶位置與佔用
+
+    def move_resident(self, resident_id: str, location: str | None) -> None:
+        """手動移動住戶（模擬面板）。location = 房間 id 或 None（出門）。
+
+        手動移動只覆蓋到該住戶的下一筆作息：下一筆作息到時，仍會照作息移動（提案 6.7）。
+        """
+        if resident_id not in self.state.residents:
+            raise DomainError(f"找不到住戶 {resident_id}")
+        if location is not None and location not in self.state.rooms:
+            raise DomainError(f"找不到房間 {location}")
+        self._move_resident(resident_id, location)
+        self.reallocate()
+
+    def _move_resident(self, resident_id: str, location: str | None) -> None:
+        """移動住戶並處理寬限計時：離開的房間若變空就開始 5 分鐘寬限，進入的房間取消寬限。"""
+        resident = self.state.residents[resident_id]
+        old = resident.location
+        if old == location:
+            return
+        resident.location = location
+        if old is not None and not self.state.residents_in_room(old):
+            self._start_vacancy_grace(old)
+        if location is not None and location in self.state.vacating_until:
+            del self.state.vacating_until[location]
+            self.scheduler.cancel(TimerKind.VACANCY_EXPIRY, location)
+
+    def _start_vacancy_grace(self, room_id: str) -> None:
+        """房間開始 Vacating：寬限到期時排一個計時器。"""
+        until = self.state.minute + VACANCY_GRACE_MINUTES
+        self.state.vacating_until[room_id] = until
+        self.scheduler.cancel(TimerKind.VACANCY_EXPIRY, room_id)
+        self.scheduler.add(until, TimerKind.VACANCY_EXPIRY, room_id)
+
+    # ---------------------------------------------------------- 優先保留
+
+    def set_hold(self, room_id: str, end_minute: int, start_minute: int | None = None) -> None:
+        """設定房間優先保留；每房最多一個，新的會取代舊的（提案 6.7）。"""
+        if room_id not in self.state.rooms:
+            raise DomainError(f"找不到房間 {room_id}")
+        hold = PriorityHold(room_id=room_id, end_minute=end_minute, start_minute=start_minute)
+        hold.validate(self.state.minute)
+        self._clear_hold_timers(room_id)
+        self.state.holds[room_id] = hold
+        if start_minute is not None and start_minute > self.state.minute:
+            self.scheduler.add(start_minute, TimerKind.HOLD_START, room_id)
+        self.scheduler.add(end_minute, TimerKind.HOLD_END, room_id)
+        self.reallocate()
+
+    def cancel_hold(self, room_id: str) -> None:
+        """取消優先保留，立即結束（提案 6.7）。"""
+        if room_id not in self.state.holds:
+            raise DomainError(f"房間 {room_id} 沒有優先保留")
+        self._end_hold(room_id)
+        self.reallocate()
+
+    def _clear_hold_timers(self, room_id: str) -> None:
+        self.scheduler.cancel(TimerKind.HOLD_START, room_id)
+        self.scheduler.cancel(TimerKind.HOLD_END, room_id)
+
+    def _end_hold(self, room_id: str) -> None:
+        """結束保留；房間如果沒人，就從現在開始 5 分鐘寬限。"""
+        hold = self.state.holds.pop(room_id)
+        self._clear_hold_timers(room_id)
+        was_active = hold.start_minute is None or hold.start_minute <= self.state.minute
+        if was_active and not self.state.residents_in_room(room_id):
+            self._start_vacancy_grace(room_id)
+
+    # ---------------------------------------------------------- 排程啟動
+
+    def add_schedule(self, device_id: str, start_minute: int, level: int = 1) -> Schedule:
+        """排程在指定模擬分鐘啟動裝置，啟動時與手動請求走同樣的容量檢查（提案 3）。"""
+        device = self.state.devices.get(device_id)
+        if device is None:
+            raise DomainError(f"找不到裝置 {device_id}")
+        if device.device_class is DeviceClass.ESSENTIAL:
+            raise DomainError(f"{device.name} 是基本負載，不能排程")
+        if start_minute <= self.state.minute:
+            raise DomainError("排程時間必須在現在之後")
+        device.power_at(level)
+        self._schedule_counter += 1
+        schedule = Schedule(f"sch{self._schedule_counter}", device_id, start_minute, level)
+        self.state.schedules[schedule.id] = schedule
+        self.scheduler.add(start_minute, TimerKind.SCHEDULED_START, schedule.id)
+        return schedule
+
+    def remove_schedule(self, schedule_id: str) -> None:
+        """刪除尚未觸發的排程。"""
+        if self.state.schedules.pop(schedule_id, None) is None:
+            raise DomainError(f"找不到排程 {schedule_id}")
+        self.scheduler.cancel(TimerKind.SCHEDULED_START, schedule_id)
+
     # ---------------------------------------------------------- 計時器處理
 
     def _schedule_routines(self) -> None:
@@ -277,12 +379,9 @@ class Engine:
             )
 
     def _on_routine_move(self, timer: Timer) -> None:
-        """住戶依作息移動，並把同一筆作息排到隔天同一時間。
-
-        手動移動覆蓋作息、佔用狀態與寬限計時會在第 8 步加入。
-        """
+        """住戶依作息移動，並把同一筆作息排到隔天同一時間。"""
         entry = self.state.routines[timer.payload["routine_index"]]
-        self.state.residents[entry.resident_id].location = entry.location
+        self._move_resident(entry.resident_id, entry.location)
         self.scheduler.add(
             next_daily(self.state.minute, entry.minute_of_day),
             TimerKind.ROUTINE_MOVE,
@@ -298,3 +397,27 @@ class Engine:
             device.granted_level = 0
             device.remaining_minutes = None
             device.started_at = None
+
+    def _on_vacancy_expiry(self, timer: Timer) -> None:
+        """寬限到期：房間從 Vacating 變成 Vacant（佔用只影響分配順序，不直接關冷氣）。"""
+        until = self.state.vacating_until.get(timer.target)
+        if until is not None and until <= self.state.minute:
+            del self.state.vacating_until[timer.target]
+
+    def _on_hold_start(self, timer: Timer) -> None:
+        """保留開始：房間從這一分鐘起視為有人，本 tick 第 6 步會重新分配。"""
+
+    def _on_hold_end(self, timer: Timer) -> None:
+        """保留結束：移除保留，空房則進入寬限。"""
+        if timer.target in self.state.holds:
+            self._end_hold(timer.target)
+
+    def _on_scheduled_start(self, timer: Timer) -> None:
+        """排程時間到：像住戶按下開關一樣送出請求；裝置故障或請求不合法就略過。"""
+        schedule = self.state.schedules.pop(timer.target, None)
+        if schedule is None:
+            return
+        try:
+            self._apply_request(schedule.device_id, schedule.level)
+        except DomainError:
+            pass  # 第 9 步會在這裡發出「排程被略過」的通知
