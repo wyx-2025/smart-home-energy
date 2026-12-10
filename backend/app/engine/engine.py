@@ -1,6 +1,6 @@
 """模擬引擎主體：每個 tick 依固定順序推進系統（提案 6.1），並提供住戶指令。
 
-目前已實作 tick 的第 1、2、6 步；第 3–5、7 步會在之後的 PR 補上（以 TODO 標出）。
+目前已實作 tick 的第 1–6 步；第 7 步（警告與廣播）會在第 9 步補上。
 """
 
 from __future__ import annotations
@@ -8,11 +8,13 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass
 
-from app.engine.domain import DeviceClass, DomainError
+from app.engine.climate import next_room_temp, outdoor_temp
+from app.engine.domain import DeviceClass, DomainError, OutdoorMode
 from app.engine.load_manager import Allocation, allocate, choose_interruptions
 from app.engine.scheduler import Scheduler, Timer, TimerKind, next_daily
 from app.engine.state import SimulationState
 from app.engine.status import TIMED_CLASSES
+from app.engine.thermostat import update_thermostat
 
 TimerHandler = Callable[[Timer], None]
 
@@ -50,6 +52,8 @@ class Engine:
             TimerKind.RUN_COMPLETE: self._on_run_complete,
         }
         self._schedule_routines()
+        self.state.outdoor_temp_c = outdoor_temp(state.household, state.minute)
+        self._update_thermostats()
         self.reallocate()  # 讓基本負載一開始就有電
 
     # ---------------------------------------------------------- 時間推進
@@ -65,7 +69,12 @@ class Engine:
             handler = self.handlers.get(timer.kind)
             if handler is not None:
                 handler(timer)
-        # TODO 第 7 步：3. 更新室外溫度  4. 更新室溫  5. 恆溫器需求
+        # 3. 更新室外溫度
+        self.state.outdoor_temp_c = outdoor_temp(self.state.household, self.state.minute)
+        # 4. 用「上一次分配」的批准檔位更新室溫
+        self._update_room_temps()
+        # 5. 重新計算恆溫器需求
+        self._update_thermostats()
         # 6. 執行負載管理器
         self.reallocate()
         # TODO 第 9 步：7. 更新警告並廣播
@@ -79,6 +88,39 @@ class Engine:
         for _ in range(ticks):
             fired.extend(self.tick())
         return fired
+
+    # ---------------------------------------------------------- 氣候
+
+    def _update_room_temps(self) -> None:
+        """所有房間同時算出新溫度後再一起寫入，避免先算的房間影響後算的。"""
+        new_temps = {
+            room.id: next_room_temp(
+                room, self.state.outdoor_temp_c, self.state.devices_in_room(room.id)
+            )
+            for room in self.state.rooms.values()
+        }
+        for room_id, temp in new_temps.items():
+            self.state.rooms[room_id].current_temp_c = temp
+
+    def _update_thermostats(self) -> None:
+        """每台舒適型裝置依所在房間的室溫更新 desired_level。"""
+        for device in self.state.devices.values():
+            if device.device_class is DeviceClass.COMFORT:
+                update_thermostat(device, self.state.rooms[device.room_id])
+
+    def set_outdoor_manual(self, temp_c: float) -> None:
+        """模擬面板：釘選室外溫度，直到恢復曲線模式（提案 6.6）。"""
+        household = self.state.household
+        household.outdoor_mode = OutdoorMode.MANUAL
+        household.outdoor_manual_c = temp_c
+        self.state.outdoor_temp_c = temp_c
+
+    def resume_outdoor_profile(self) -> None:
+        """模擬面板：恢復每日曲線。"""
+        household = self.state.household
+        household.outdoor_mode = OutdoorMode.PROFILE
+        household.outdoor_manual_c = None
+        self.state.outdoor_temp_c = outdoor_temp(household, self.state.minute)
 
     # ---------------------------------------------------------- 負載管理
 
@@ -156,9 +198,9 @@ class Engine:
         device.power_at(level)  # 檢查檔位存在，不存在會拋出 DomainError
 
         if device.device_class is DeviceClass.COMFORT:
-            # 開啟恆溫器控制；第 7 步之後 desired 會由恆溫器依室溫重新計算
+            # 舒適型只有「開 / 關恆溫器控制」；實際想要幾檔由恆溫器依室溫決定
             device.enabled = level > 0
-            device.desired_level = level
+            update_thermostat(device, self.state.rooms[device.room_id])
         elif level == 0:
             self._stop_timed(device_id)
         elif device.desired_level > 0:
