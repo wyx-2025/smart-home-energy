@@ -25,6 +25,8 @@ class Allocation:
     refused: list[str] = field(default_factory=list)  # 被拒絕的 on-demand 請求
     interrupted: list[str] = field(default_factory=list)  # 分配前被中斷的運轉中裝置（引擎填入）
     overload: bool = False  # 基本負載 + 不可中斷負載就已超過容量（提案 6.9）
+    breaker_tripped: bool = False  # 控制器關閉模式下超載跳脫（提案 6.10）
+    available_at_refusal: dict[str, float] = field(default_factory=dict)  # 被拒絕時剩多少電
     total_kw: float = 0.0  # 分配後的總用電 Σg
 
 
@@ -164,6 +166,7 @@ def allocate(state: SimulationState, occupied: set[str]) -> Allocation:
             result.started.append(d_id)
         else:
             result.refused.append(d_id)
+            result.available_at_refusal[d_id] = max(budget.remaining, 0.0)
 
     # 步驟 5：被下令「立即執行」的佇列裝置，依下令順序；放不下就繼續排隊
     for d_id in state.run_now_orders:
@@ -189,4 +192,30 @@ def allocate(state: SimulationState, occupied: set[str]) -> Allocation:
     _raise_one_level_per_pass(budget, _active_comfort(state, occupied, in_occupied=False))
 
     result.total_kw = budget.used
+    return result
+
+
+def allocate_uncontrolled(state: SimulationState) -> Allocation:
+    """控制器關閉模式：每台裝置都直接拿到想要的檔位（提案 6.10）。
+
+    總用電超過容量時總開關跳脫：全部裝置拿不到電。跳脫後到重設前也一律沒電。
+    """
+    capacity = state.household.capacity_kw
+    granted = {d_id: 0 for d_id in state.devices}
+    result = Allocation(granted=granted, capacity_kw=capacity)
+    if state.household.breaker_tripped:
+        return result
+    wanted = {d.id: d.desired_level for d in state.devices.values() if not d.faulted}
+    total = sum(state.devices[d_id].power_at(level) for d_id, level in wanted.items())
+    if total > capacity + EPSILON:
+        result.breaker_tripped = True
+        return result  # granted 全部維持 0
+    granted.update(wanted)
+    # 尚未運轉的 on-demand / deferrable 都會直接啟動
+    result.started = [
+        d_id
+        for d_id in [*state.pending_requests, *state.deferred_queue]
+        if not state.devices[d_id].faulted
+    ]
+    result.total_kw = total
     return result
