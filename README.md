@@ -13,6 +13,7 @@ backend/     FastAPI 後端與模擬引擎（Python）
     db/         SQLite 設定儲存
     schemas/    API 請求 / 回應模型
     scenarios/  種子資料與情境預設
+  migrations/  alembic 資料庫結構遷移
   tests/       pytest 測試
 frontend/    Flutter Web 前端（之後加入）
 docs/        規格文件與測試指南（之後加入）
@@ -26,6 +27,7 @@ docs/        規格文件與測試指南（之後加入）
 cd backend
 uv sync                                  # 建立虛擬環境並安裝套件
 uv run pytest                            # 執行測試
+uv run alembic upgrade head              # 建立 / 升級 SQLite 資料庫（backend/data/smarthome.db）
 uv run uvicorn app.main:app --reload     # 啟動後端
 ```
 
@@ -35,3 +37,5 @@ uv run uvicorn app.main:app --reload     # 啟動後端
 - 健康檢查：http://127.0.0.1:8000/health
 
 程式碼檢查：`uv run ruff check .`、`uv run ruff format .`
+
+修改 `app/db/models.py` 後，用 `uv run alembic revision --autogenerate -m "說明"` 產生新的 migration。
