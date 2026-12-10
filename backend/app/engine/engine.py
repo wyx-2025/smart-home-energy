@@ -1,6 +1,6 @@
-"""模擬引擎主體：每個 tick 依固定順序推進系統（提案 6.1），並提供住戶指令。
+"""模擬引擎主體：每個 tick 依固定順序推進系統（提案 6.1），並提供住戶與模擬面板的指令。
 
-目前已實作 tick 的第 1–6 步；第 7 步（警告與廣播）會在第 9 步補上。
+tick 第 7 步的「廣播」由服務層負責（第 12 步）；引擎只負責更新警告。
 """
 
 from __future__ import annotations
@@ -9,8 +9,23 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 from app.engine.climate import next_room_temp, outdoor_temp
-from app.engine.domain import DeviceClass, DomainError, OutdoorMode, PriorityHold, Schedule
-from app.engine.load_manager import Allocation, allocate, choose_interruptions
+from app.engine.domain import (
+    Device,
+    DeviceClass,
+    DomainError,
+    NotificationKind,
+    OutdoorMode,
+    PriorityHold,
+    Schedule,
+    Severity,
+)
+from app.engine.events import EventRecorder, Snapshot, report_allocation, update_warnings
+from app.engine.load_manager import (
+    Allocation,
+    allocate,
+    allocate_uncontrolled,
+    choose_interruptions,
+)
 from app.engine.occupancy import VACANCY_GRACE_MINUTES, effectively_occupied
 from app.engine.scheduler import Scheduler, Timer, TimerKind, next_daily
 from app.engine.state import SimulationState
@@ -47,6 +62,7 @@ class Engine:
         self.clock = ClockSettings()
         self.scheduler = Scheduler()
         self.last_allocation: Allocation | None = None
+        self.events = EventRecorder(state)
         # 每種計時器由哪個函式處理；之後的步驟會在這裡註冊更多處理函式
         self.handlers: dict[TimerKind, TimerHandler] = {
             TimerKind.ROUTINE_MOVE: self._on_routine_move,
@@ -66,6 +82,7 @@ class Engine:
 
     def tick(self) -> list[Timer]:
         """推進一個模擬分鐘，回傳這個 tick 觸發的計時器（依觸發順序）。"""
+        before = Snapshot.take(self.state)  # 本 tick 開始前的狀態，用來記錄變化
         # 1. 時鐘前進一分鐘
         self.state.minute += 1
         self._count_down_runs()
@@ -81,9 +98,8 @@ class Engine:
         self._update_room_temps()
         # 5. 重新計算恆溫器需求
         self._update_thermostats()
-        # 6. 執行負載管理器
-        self.reallocate()
-        # TODO 第 9 步：7. 更新警告並廣播
+        # 6. 執行負載管理器（7. 更新警告也在 reallocate() 最後完成）
+        self.reallocate(cause=self._describe_timers(fired), before=before)
         return fired
 
     def step(self, ticks: int = 1) -> list[Timer]:
@@ -134,25 +150,57 @@ class Engine:
         """有效佔用的房間（有人、寬限中、或優先保留生效中）。"""
         return effectively_occupied(self.state)
 
-    def reallocate(self) -> Allocation:
-        """重新分配電力並套用結果：更新 granted、啟動新運轉、處理被拒絕的請求。"""
+    def reallocate(
+        self, cause: str = "conditions changed", before: Snapshot | None = None
+    ) -> Allocation:
+        """重新分配電力並套用結果。
+
+        cause：觸發這次分配的原因，用在通知與決策紀錄裡（例如「Sam moved to Study」）。
+        before：比較用的「變動前」快照；沒給就用現在的狀態。
+        """
         state = self.state
-        # 先處理「容量低於已承諾負載」的中斷（提案 6.9），再從零分配
-        interrupted = choose_interruptions(state)
-        for d_id in interrupted:
-            self._interrupt(d_id)
-        result = allocate(state, self.occupied_rooms())
-        result.interrupted = interrupted
+        before = before or Snapshot.take(state)
+        if state.household.controller_enabled:
+            # 先處理「容量低於已承諾負載」的中斷（提案 6.9），再從零分配
+            interrupted = choose_interruptions(state)
+            for d_id in interrupted:
+                self._interrupt(d_id)
+                self._notify_interrupted(d_id)
+            result = allocate(state, self.occupied_rooms())
+            result.interrupted = interrupted
+        else:
+            result = allocate_uncontrolled(state)
+            if result.breaker_tripped:
+                self._trip_breaker()
+
         for d_id, level in result.granted.items():
             state.devices[d_id].granted_level = level
         for d_id in result.started:
             self._start_run(d_id)
+        if state.household.controller_enabled:
+            report_allocation(state, self.events, before, result, cause)
         for d_id in result.refused:
             # 被拒絕是「事件」不是狀態：裝置回到 Off（提案 6.2）
             state.devices[d_id].desired_level = 0
         state.pending_requests.clear()
+        update_warnings(state, self.events, result)
         self.last_allocation = result
         return result
+
+    def _notify_interrupted(self, device_id: str) -> None:
+        device = self.state.devices[device_id]
+        capacity = self.state.household.capacity_kw
+        self.events.notify(
+            NotificationKind.INTERRUPTED,
+            f"{device.name} interrupted: capacity {capacity:.2f} kW is below the committed load.",
+            [device_id],
+        )
+
+    def _describe_timers(self, fired: list[Timer]) -> str:
+        """把本 tick 觸發的計時器轉成一句原因說明。"""
+        if not fired:
+            return "temperature or time changed"
+        return ", ".join(f"{t.kind.value} ({t.target})" for t in fired)
 
     def _start_run(self, device_id: str) -> None:
         """deferrable / on-demand 開始運轉：記錄開始時間、剩餘時間、排完成計時器。"""
@@ -194,9 +242,10 @@ class Engine:
 
     def request_level(self, device_id: str, level: int) -> RequestResult:
         """住戶開關裝置或調整檔位。請求不會直接生效，而是交給負載管理器（提案 3）。"""
+        before = Snapshot.take(self.state)
         self._apply_request(device_id, level)
-        result = self.reallocate()
         device = self.state.devices[device_id]
+        result = self.reallocate(cause=f"{device.name} requested level {level}", before=before)
         return RequestResult(
             device_id=device_id,
             accepted=device.desired_level > 0 and device.granted_level == device.desired_level,
@@ -274,6 +323,99 @@ class Engine:
         device.remaining_minutes = None
         device.started_at = None
 
+    # ---------------------------------------------------------- 故障（提案 6.9）
+
+    def inject_fault(self, device_id: str) -> None:
+        """模擬面板：讓裝置故障。故障裝置不耗電、不接受請求，並觸發重新分配。"""
+        device = self._get_device(device_id)
+        if device.faulted:
+            raise DomainError(f"{device.name} 已經是故障狀態")
+        freed = device.granted_power_kw
+        self._turn_off(device_id)  # 運轉中失去剩餘時間、排隊中離開佇列
+        device.faulted = True
+        self.events.notify(
+            NotificationKind.FAULTED,
+            f"{device.name} faulted: {freed:.2f} kW released and redistributed.",
+            [device_id],
+        )
+        self.reallocate(cause=f"{device.name} faulted")
+
+    def repair_fault(self, device_id: str) -> None:
+        """模擬面板：修復裝置，修好後回到 Off。"""
+        device = self._get_device(device_id)
+        if not device.faulted:
+            raise DomainError(f"{device.name} 沒有故障")
+        device.faulted = False
+        self._turn_off(device_id)
+        self.events.notify(
+            NotificationKind.REPAIRED,
+            f"{device.name} repaired and turned off.",
+            [device_id],
+            Severity.INFO,
+        )
+        self.reallocate(cause=f"{device.name} repaired")
+
+    def _get_device(self, device_id: str) -> Device:
+        """用 id 找裝置，找不到就拋出 DomainError。"""
+        device = self.state.devices.get(device_id)
+        if device is None:
+            raise DomainError(f"找不到裝置 {device_id}")
+        return device
+
+    def _turn_off(self, device_id: str) -> None:
+        """把裝置完全關掉：離開佇列與請求、取消運轉、關閉恆溫器控制（基本負載除外）。"""
+        device = self.state.devices[device_id]
+        if device_id in self.state.pending_requests:
+            self.state.pending_requests.remove(device_id)
+        self._stop_timed(device_id)
+        device.granted_level = 0
+        device.enabled = False
+        device.thermostat_on = False
+        if device.device_class is DeviceClass.ESSENTIAL:
+            device.desired_level = device.max_level
+
+    # ---------------------------------------------------------- 模擬面板：容量與控制器
+
+    def set_capacity(self, capacity_kw: float) -> None:
+        """調整家庭總容量（提案 6.9：容量 ≤ 0 要拒絕）。"""
+        if capacity_kw <= 0:
+            raise DomainError("家庭容量必須大於 0 kW")
+        self.state.household.capacity_kw = capacity_kw
+        self.reallocate(cause=f"capacity changed to {capacity_kw:.2f} kW")
+
+    def set_controller_enabled(self, enabled: bool) -> None:
+        """開關控制器（提案 6.10）。關閉時所有請求無條件批准，超載就跳脫總開關。"""
+        self.state.household.controller_enabled = enabled
+        self.events.log(
+            "controller_on" if enabled else "controller_off", "household", "simulation panel"
+        )
+        self.reallocate(cause="controller " + ("enabled" if enabled else "disabled"))
+
+    def reset_breaker(self) -> None:
+        """重設總開關：基本負載恢復，其他裝置全部回到 Off（提案 6.10）。"""
+        if not self.state.household.breaker_tripped:
+            raise DomainError("總開關沒有跳脫")
+        self.state.household.breaker_tripped = False
+        for device_id in self.state.devices:
+            self._turn_off(device_id)
+        self.events.log("breaker_reset", "household", "simulation panel")
+        self.reallocate(cause="breaker reset")
+
+    def _trip_breaker(self) -> None:
+        """超載跳脫：全部斷電，停止所有運轉計時，並發出嚴重通知。"""
+        household = self.state.household
+        demand = self.state.total_desired_kw()
+        household.breaker_tripped = True
+        for device_id in self.state.devices:
+            self.scheduler.cancel(TimerKind.RUN_COMPLETE, device_id)
+        self.events.notify(
+            NotificationKind.BREAKER_TRIPPED,
+            f"Main breaker tripped: demand {demand:.2f} kW exceeded capacity "
+            f"{household.capacity_kw:.2f} kW with the controller disabled.",
+            ["household"],
+            Severity.CRITICAL,
+        )
+
     # ---------------------------------------------------------- 住戶位置與佔用
 
     def move_resident(self, resident_id: str, location: str | None) -> None:
@@ -286,7 +428,9 @@ class Engine:
         if location is not None and location not in self.state.rooms:
             raise DomainError(f"找不到房間 {location}")
         self._move_resident(resident_id, location)
-        self.reallocate()
+        name = self.state.residents[resident_id].name
+        where = self.state.rooms[location].name if location else "away"
+        self.reallocate(cause=f"{name} moved to {where}")
 
     def _move_resident(self, resident_id: str, location: str | None) -> None:
         """移動住戶並處理寬限計時：離開的房間若變空就開始 5 分鐘寬限，進入的房間取消寬限。"""
@@ -419,5 +563,10 @@ class Engine:
             return
         try:
             self._apply_request(schedule.device_id, schedule.level)
-        except DomainError:
-            pass  # 第 9 步會在這裡發出「排程被略過」的通知
+        except DomainError as exc:
+            name = self.state.devices[schedule.device_id].name
+            self.events.notify(
+                NotificationKind.SCHEDULE_SKIPPED,
+                f"Scheduled start of {name} skipped: {exc}",
+                [schedule.device_id],
+            )

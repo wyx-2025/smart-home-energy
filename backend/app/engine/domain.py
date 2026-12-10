@@ -246,3 +246,46 @@ class LogEntry:
     target: str  # 受影響的裝置或房間 id
     cause: str  # 觸發原因的文字說明
     values: dict[str, float | int | str] = field(default_factory=dict)  # 相關數值
+
+
+# ---------------------------------------------------------------- 警告與通知（提案 6.8）
+
+
+class WarningKind(Enum):
+    """警告：會「開始」也會「解除」的狀況。"""
+
+    HIGH_LOAD = "high_load"  # Σg ≥ 0.9C 開始，Σg < 0.85C 解除
+    LOAD_MANAGEMENT_ACTIVE = "load_management_active"  # 有裝置被降檔 / 暫停 / 延後
+    OVERLOAD = "overload"  # Σg > C（嚴重）
+
+
+class NotificationKind(Enum):
+    """通知：一次性的事件。"""
+
+    REFUSED = "refused"  # 請求被拒絕
+    INTERRUPTED = "interrupted"  # 運轉中被中斷
+    FAULTED = "faulted"  # 裝置故障
+    REPAIRED = "repaired"  # 裝置修復
+    SCHEDULE_SKIPPED = "schedule_skipped"  # 排程啟動被略過
+    CLIMATE_LOWERED = "climate_lowered"  # 冷暖氣被降檔
+    BREAKER_TRIPPED = "breaker_tripped"  # 總開關跳脫（控制器關閉模式）
+
+
+class Severity(Enum):
+    """通知的嚴重程度，前端用來決定顏色。"""
+
+    INFO = "info"
+    WARNING = "warning"
+    CRITICAL = "critical"
+
+
+@dataclass
+class Notification:
+    """一則通知，訊息要寫出受影響的裝置 / 房間與原因（提案 6.8）。"""
+
+    id: int  # 遞增編號，前端用來判斷哪些是新的
+    minute: int
+    kind: NotificationKind
+    severity: Severity
+    message: str
+    targets: list[str] = field(default_factory=list)  # 受影響的裝置或房間 id

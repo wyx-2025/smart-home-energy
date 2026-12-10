@@ -16,6 +16,7 @@ from app.engine.domain import (
     DomainError,
     Household,
     LogEntry,
+    Notification,
     PriorityHold,
     Resident,
     Room,
@@ -51,6 +52,8 @@ class SimulationState:
     pending_requests: list[str] = field(default_factory=list)  # 尚未處理的 on-demand 啟動請求
     vacating_until: dict[str, int] = field(default_factory=dict)  # room_id → 寬限結束分鐘
     log: list[LogEntry] = field(default_factory=list)  # 決策紀錄
+    notifications: list[Notification] = field(default_factory=list)  # 一次性通知
+    active_warnings: dict[str, int] = field(default_factory=dict)  # 警告種類 → 開始的分鐘
 
     # ---------------------------------------------------------- 查詢輔助
 
