@@ -1,0 +1,31 @@
+[project]
+name = "smart-home-energy-backend"
+version = "0.1.0"
+description = "Smart Home Energy & Comfort Automation — FastAPI 後端與模擬引擎"
+readme = "../README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi>=0.115",          # Web 框架：REST、WebSocket、自動產生 OpenAPI
+    "uvicorn[standard]>=0.30", # ASGI 伺服器，負責啟動 FastAPI
+    "pydantic-settings>=2.4",  # 從環境變數 / .env 讀取設定
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.0",   # 測試框架
+    "httpx2>=2.18",  # FastAPI TestClient 需要（新版 Starlette 改用 httpx2）
+    "ruff>=0.6",     # lint + 格式化
+]
+
+[tool.pytest.ini_options]
+# 讓測試可以直接 `import app`
+pythonpath = ["."]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+# E/F: 基本錯誤, I: import 排序, B: 常見 bug, UP: 新版語法
+select = ["E", "F", "I", "B", "UP"]
