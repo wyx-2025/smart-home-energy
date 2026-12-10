@@ -1,0 +1,16 @@
+{
+  "name": "5_bedroom_hold",
+  "title": "5. Bedroom priority hold in the evening",
+  "description": "21:00, both residents are in the living room and capacity is limited to 2.6 kW. The empty bedroom's AC gets no power until a priority hold makes the bedroom count as occupied.",
+  "start_time": "21:00",
+  "household": {"capacity_kw": 2.6, "outdoor_manual_c": 32.0},
+  "rooms": {
+    "living": {"current_temp_c": 29.0},
+    "bedroom": {"current_temp_c": 29.0}
+  },
+  "residents": {"alex": "living", "sam": "living"},
+  "setup": [
+    {"action": "request", "device": "ac_living", "level": 1},
+    {"action": "request", "device": "ac_bedroom", "level": 1}
+  ]
+}

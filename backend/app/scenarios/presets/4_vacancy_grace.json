@@ -1,0 +1,10 @@
+{
+  "name": "4_vacancy_grace",
+  "title": "4. Moving between rooms (5-minute grace)",
+  "description": "09:00, Sam works in the study with the AC on; Alex is out. Move Sam to the living room and step the clock: the study stays effectively occupied for 5 minutes.",
+  "start_time": "09:00",
+  "residents": {"alex": null, "sam": "study"},
+  "setup": [
+    {"action": "request", "device": "ac_study", "level": 1}
+  ]
+}

@@ -1,0 +1,11 @@
+{
+  "name": "7_capacity_drop",
+  "title": "7. Capacity drop interrupts committed devices",
+  "description": "10:00, the EV charger and washing machine are both running (5.35 kW). Lower the capacity to 3.0 kW: the lower-priority EV charger is interrupted and returns to the front of the queue.",
+  "start_time": "10:00",
+  "residents": {"alex": null, "sam": null},
+  "setup": [
+    {"action": "request", "device": "ev_charger", "level": 1},
+    {"action": "request", "device": "washer", "level": 1}
+  ]
+}
