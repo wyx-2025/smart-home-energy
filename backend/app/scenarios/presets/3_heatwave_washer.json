@@ -1,0 +1,21 @@
+{
+  "name": "3_heatwave_washer",
+  "title": "3. Heatwave with a deferred washer",
+  "description": "13:00 on a 30–40 °C heatwave day. Three ACs are cooling and the EV charger and washing machine wait in the queue. Move the washer to the front, then order it to run immediately.",
+  "start_time": "13:00",
+  "household": {"outdoor_min_c": 30.0, "outdoor_max_c": 40.0},
+  "rooms": {
+    "living": {"current_temp_c": 32.0},
+    "bedroom": {"current_temp_c": 32.0},
+    "study": {"current_temp_c": 32.0}
+  },
+  "residents": {"alex": "living", "sam": "study"},
+  "setup": [
+    {"action": "set_hold", "room": "bedroom", "end": "22:00"},
+    {"action": "request", "device": "ac_living", "level": 1},
+    {"action": "request", "device": "ac_bedroom", "level": 1},
+    {"action": "request", "device": "ac_study", "level": 1},
+    {"action": "request", "device": "ev_charger", "level": 1},
+    {"action": "request", "device": "washer", "level": 1}
+  ]
+}

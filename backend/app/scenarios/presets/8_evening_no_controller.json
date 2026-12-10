@@ -1,0 +1,17 @@
+{
+  "name": "8_evening_no_controller",
+  "title": "8. Evening return without the controller",
+  "description": "Same as scenario 1, but the controller is disabled. Repeat the same actions: every request is granted and the main breaker trips.",
+  "start_time": "18:00",
+  "household": {"outdoor_manual_c": 33.0},
+  "rooms": {
+    "living": {"current_temp_c": 30.0},
+    "kitchen": {"current_temp_c": 30.0},
+    "bedroom": {"current_temp_c": 30.0},
+    "study": {"current_temp_c": 30.0}
+  },
+  "residents": {"alex": null, "sam": null},
+  "setup": [
+    {"action": "set_controller", "enabled": false}
+  ]
+}

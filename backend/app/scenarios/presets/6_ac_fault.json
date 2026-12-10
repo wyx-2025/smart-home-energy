@@ -1,0 +1,13 @@
+{
+  "name": "6_ac_fault",
+  "title": "6. AC fault in an occupied room",
+  "description": "14:00, 35 °C outside, capacity 3.0 kW. Sam is in the study with the AC on high; the washing machine waits in the queue. Inject a fault into the study AC.",
+  "start_time": "14:00",
+  "household": {"capacity_kw": 3.0, "outdoor_manual_c": 35.0},
+  "rooms": {"study": {"current_temp_c": 30.0}},
+  "residents": {"alex": null, "sam": "study"},
+  "setup": [
+    {"action": "request", "device": "ac_study", "level": 1},
+    {"action": "request", "device": "washer", "level": 1}
+  ]
+}

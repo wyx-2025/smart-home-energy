@@ -1,0 +1,18 @@
+{
+  "name": "2_kettle_near_capacity",
+  "title": "2. Kettle near capacity",
+  "description": "15:00, 35 °C outside. Three ACs run on high (5.05 kW of 6.0 kW). Start the electric kettle: it is granted and the AC in the unoccupied study is suspended.",
+  "start_time": "15:00",
+  "household": {"outdoor_manual_c": 35.0},
+  "rooms": {
+    "living": {"current_temp_c": 31.0},
+    "bedroom": {"current_temp_c": 31.0},
+    "study": {"current_temp_c": 31.0}
+  },
+  "residents": {"alex": "living", "sam": "bedroom"},
+  "setup": [
+    {"action": "request", "device": "ac_living", "level": 1},
+    {"action": "request", "device": "ac_bedroom", "level": 1},
+    {"action": "request", "device": "ac_study", "level": 1}
+  ]
+}

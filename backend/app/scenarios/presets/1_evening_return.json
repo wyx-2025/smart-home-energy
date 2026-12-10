@@ -1,0 +1,15 @@
+{
+  "name": "1_evening_return",
+  "title": "1. Evening return",
+  "description": "18:00, both residents are away and the house is hot (30 °C, outdoor 33 °C). Bring them home and start several devices: the controller queues or throttles instead of overloading.",
+  "start_time": "18:00",
+  "household": {"outdoor_manual_c": 33.0},
+  "rooms": {
+    "living": {"current_temp_c": 30.0},
+    "kitchen": {"current_temp_c": 30.0},
+    "bedroom": {"current_temp_c": 30.0},
+    "study": {"current_temp_c": 30.0}
+  },
+  "residents": {"alex": null, "sam": null},
+  "setup": []
+}
