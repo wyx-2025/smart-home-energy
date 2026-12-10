@@ -23,7 +23,8 @@ class Allocation:
     capacity_kw: float
     started: list[str] = field(default_factory=list)  # 這次從佇列 / 立即執行 / 請求啟動的裝置
     refused: list[str] = field(default_factory=list)  # 被拒絕的 on-demand 請求
-    unfit_committed: list[str] = field(default_factory=list)  # 放不下的運轉中裝置（第 6 步處理）
+    interrupted: list[str] = field(default_factory=list)  # 分配前被中斷的運轉中裝置（引擎填入）
+    overload: bool = False  # 基本負載 + 不可中斷負載就已超過容量（提案 6.9）
     total_kw: float = 0.0  # 分配後的總用電 Σg
 
 
@@ -96,6 +97,33 @@ def _raise_one_level_per_pass(budget: _Budget, devices: list[Device]) -> None:
                 changed = True
 
 
+def choose_interruptions(state: SimulationState) -> list[str]:
+    """容量低於「基本 + 運轉中」負載時，挑出要中斷的裝置（提案 6.9）。
+
+    只挑可中斷的 committed 裝置：優先度低的先；同優先度時最晚啟動的先。
+    挑到總負載放得下為止。不可中斷的裝置永遠不會被挑中。
+    """
+    capacity = state.household.capacity_kw
+    essential = sum(
+        d.desired_power_kw
+        for d in state.devices.values()
+        if d.device_class is DeviceClass.ESSENTIAL and not d.faulted
+    )
+    committed = [d for d in state.devices.values() if is_committed(d)]
+    load = essential + sum(d.desired_power_kw for d in committed)
+    candidates = sorted(
+        (d for d in committed if d.interruptible),
+        key=lambda d: (d.priority, -(d.started_at or 0), d.id),
+    )
+    victims: list[str] = []
+    for d in candidates:
+        if load <= capacity + EPSILON:
+            break
+        victims.append(d.id)
+        load -= d.desired_power_kw
+    return victims
+
+
 def allocate(state: SimulationState, occupied: set[str]) -> Allocation:
     """依提案 6.3 的 8 個步驟計算每台裝置的批准檔位。
 
@@ -111,10 +139,16 @@ def allocate(state: SimulationState, occupied: set[str]) -> Allocation:
         if d.device_class is DeviceClass.ESSENTIAL and not d.faulted:
             budget.force_set(d, d.desired_level)
 
-    # 步驟 2：運轉中的 deferrable / on-demand（committed），給滿
+    # 步驟 2：運轉中的 deferrable / on-demand（committed），給滿。
+    # 引擎在分配前已用 choose_interruptions() 中斷了放不下的可中斷裝置，
+    # 所以這裡還放不下的只會是不可中斷裝置 → 超載，其他裝置一律拿不到電。
     for d in devices:
-        if is_committed(d) and not budget.try_set(d, d.desired_level):
-            result.unfit_committed.append(d.id)
+        if is_committed(d):
+            budget.force_set(d, d.desired_level)
+    if budget.remaining < -EPSILON:
+        result.overload = True
+        result.total_kw = budget.used
+        return result
 
     # 步驟 3：有人房間的舒適型裝置，先各給最低檔
     occupied_comfort = _active_comfort(state, occupied, in_occupied=True)
