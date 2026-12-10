@@ -9,7 +9,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 from app.engine.domain import DeviceClass, DomainError
-from app.engine.load_manager import Allocation, allocate
+from app.engine.load_manager import Allocation, allocate, choose_interruptions
 from app.engine.scheduler import Scheduler, Timer, TimerKind, next_daily
 from app.engine.state import SimulationState
 from app.engine.status import TIMED_CLASSES
@@ -89,7 +89,12 @@ class Engine:
     def reallocate(self) -> Allocation:
         """重新分配電力並套用結果：更新 granted、啟動新運轉、處理被拒絕的請求。"""
         state = self.state
+        # 先處理「容量低於已承諾負載」的中斷（提案 6.9），再從零分配
+        interrupted = choose_interruptions(state)
+        for d_id in interrupted:
+            self._interrupt(d_id)
         result = allocate(state, self.occupied_rooms())
+        result.interrupted = interrupted
         for d_id, level in result.granted.items():
             state.devices[d_id].granted_level = level
         for d_id in result.started:
@@ -109,10 +114,27 @@ class Engine:
         if device_id in self.state.run_now_orders:
             self.state.run_now_orders.remove(device_id)
         device.started_at = self.state.minute
-        device.remaining_minutes = device.run_minutes
+        # 被中斷過的 deferrable 從剩餘時間繼續跑；全新的運轉從完整時長開始
+        if device.remaining_minutes is None:
+            device.remaining_minutes = device.run_minutes
         self.scheduler.add(
-            self.state.minute + device.run_minutes, TimerKind.RUN_COMPLETE, device_id
+            self.state.minute + device.remaining_minutes, TimerKind.RUN_COMPLETE, device_id
         )
+
+    def _interrupt(self, device_id: str) -> None:
+        """中斷運轉中的裝置（提案 6.9）。
+
+        deferrable：保留剩餘時間，回到佇列最前面。on-demand：直接回到 Off。
+        """
+        device = self.state.devices[device_id]
+        self.scheduler.cancel(TimerKind.RUN_COMPLETE, device_id)
+        device.granted_level = 0
+        device.started_at = None
+        if device.device_class is DeviceClass.DEFERRABLE:
+            self.state.deferred_queue.insert(0, device_id)
+        else:
+            device.desired_level = 0
+            device.remaining_minutes = None
 
     def _count_down_runs(self) -> None:
         """運轉中的 deferrable / on-demand 剩餘時間減一分鐘（顯示與中斷時使用）。"""
@@ -156,6 +178,38 @@ class Engine:
             queued=device_id in self.state.deferred_queue,
             refused=device_id in result.refused,
         )
+
+    def _require_queued(self, device_id: str) -> None:
+        """佇列指令只能用在正在排隊的裝置上，否則拋出錯誤（提案 6.9 Invalid input）。"""
+        if device_id not in self.state.deferred_queue:
+            name = (
+                self.state.devices[device_id].name if device_id in self.state.devices else device_id
+            )
+            raise DomainError(f"{name} 不在延後佇列中")
+
+    def move_to_front(self, device_id: str) -> None:
+        """把佇列中的裝置移到最前面（提案 6.4）。"""
+        self._require_queued(device_id)
+        self.state.deferred_queue.remove(device_id)
+        self.state.deferred_queue.insert(0, device_id)
+        self.reallocate()
+
+    def run_now(self, device_id: str) -> bool:
+        """下令佇列中的裝置立即執行，回傳是否真的啟動了。
+
+        放不下時繼續排隊，但指令會保留，等容量足夠時優先啟動（提案 6.3 步驟 5）。
+        """
+        self._require_queued(device_id)
+        if device_id not in self.state.run_now_orders:
+            self.state.run_now_orders.append(device_id)
+        result = self.reallocate()
+        return device_id in result.started
+
+    def cancel_queued(self, device_id: str) -> None:
+        """把裝置從佇列移除並關閉（提案 6.4 cancelled）。"""
+        self._require_queued(device_id)
+        self._stop_timed(device_id)
+        self.reallocate()
 
     def _stop_timed(self, device_id: str) -> None:
         """住戶關掉 / 取消 deferrable 或 on-demand：離開佇列、取消完成計時器。"""

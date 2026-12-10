@@ -136,8 +136,7 @@ def test_run_now_order_jumps_the_queue_and_lowers_occupied_acs(engine):
     engine.request_level("washer", 1)
     assert status(engine, "washer") is DeviceStatus.DEFERRED
 
-    engine.state.run_now_orders.append("washer")  # 正式指令在第 6 步加入
-    engine.reallocate()
+    assert engine.run_now("washer") is True
 
     # 0.25 + 1.8 + 最低檔 0.8 + 0.6 = 3.45 ≤ 4.0：洗衣機啟動，冷氣被壓到接近最低檔
     assert status(engine, "washer") is DeviceStatus.RUNNING
