@@ -47,6 +47,7 @@ class SimulationState:
     # ---- 執行期資料（之後的步驟會用到）----
     deferred_queue: list[str] = field(default_factory=list)  # 延後佇列，存 device id，前面先跑
     run_now_orders: list[str] = field(default_factory=list)  # 「立即執行」指令，依下令順序
+    pending_requests: list[str] = field(default_factory=list)  # 尚未處理的 on-demand 啟動請求
     vacating_until: dict[str, int] = field(default_factory=dict)  # room_id → 寬限結束分鐘
     log: list[LogEntry] = field(default_factory=list)  # 決策紀錄
 
