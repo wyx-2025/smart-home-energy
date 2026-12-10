@@ -20,7 +20,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from app.engine.domain import DomainError, OutdoorMode
+from app.engine.domain import DomainError, NotFoundError, OutdoorMode
 from app.engine.engine import Engine
 from app.scenarios.loader import build_state, parse_hhmm, read_seed
 
@@ -42,7 +42,7 @@ def load_scenario(name: str) -> Engine:
     """載入情境：種子 → 覆寫初始值 → 建立引擎 → 執行 setup 指令。時鐘維持暫停。"""
     path = PRESETS_DIR / f"{name}.json"
     if not path.is_file():
-        raise DomainError(f"找不到情境 {name}")
+        raise NotFoundError(f"找不到情境 {name}")
     preset = _read(path)
     seed = read_seed()
 
