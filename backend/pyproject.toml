@@ -8,6 +8,8 @@ dependencies = [
     "fastapi>=0.115",          # Web 框架：REST、WebSocket、自動產生 OpenAPI
     "uvicorn[standard]>=0.30", # ASGI 伺服器，負責啟動 FastAPI
     "pydantic-settings>=2.4",  # 從環境變數 / .env 讀取設定
+    "sqlmodel>=0.0.22",        # SQLite 資料表模型（SQLAlchemy + Pydantic）
+    "alembic>=1.13",           # 資料庫結構遷移（migration）
 ]
 
 [dependency-groups]
