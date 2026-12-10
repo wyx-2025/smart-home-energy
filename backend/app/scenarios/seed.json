@@ -1,0 +1,55 @@
+{
+  "_comment": "初始種子家庭（提案 5.4）。數值都是初始選擇，可在實作中調整。時間欄位用 HH:MM。",
+  "start_time": "08:00",
+  "household": {
+    "capacity_kw": 6.0,
+    "outdoor_min_c": 26.0,
+    "outdoor_max_c": 34.0
+  },
+  "rooms": [
+    {"id": "living", "name": "Living room", "target_temp_c": 25.0, "current_temp_c": 28.0},
+    {"id": "kitchen", "name": "Kitchen", "target_temp_c": 26.0, "current_temp_c": 28.0},
+    {"id": "bedroom", "name": "Bedroom", "target_temp_c": 25.0, "current_temp_c": 28.0},
+    {"id": "study", "name": "Study", "target_temp_c": 25.0, "current_temp_c": 28.0}
+  ],
+  "devices": [
+    {"id": "fridge", "name": "Refrigerator", "room_id": "kitchen", "device_type": "refrigerator",
+     "device_class": "essential", "level_power_kw": [0.15], "priority": 5, "interruptible": false},
+    {"id": "router_lights", "name": "Router & lighting", "room_id": "living", "device_type": "router_lighting",
+     "device_class": "essential", "level_power_kw": [0.10], "priority": 5, "interruptible": false},
+    {"id": "ac_living", "name": "Living room AC", "room_id": "living", "device_type": "air_conditioner",
+     "device_class": "comfort", "level_power_kw": [0.8, 1.4, 2.0], "priority": 4,
+     "climate_mode": "cooling", "level_rates_c_per_min": [0.1, 0.2, 0.3]},
+    {"id": "ac_bedroom", "name": "Bedroom AC", "room_id": "bedroom", "device_type": "air_conditioner",
+     "device_class": "comfort", "level_power_kw": [0.6, 1.0, 1.4], "priority": 4,
+     "climate_mode": "cooling", "level_rates_c_per_min": [0.1, 0.2, 0.3]},
+    {"id": "ac_study", "name": "Study AC", "room_id": "study", "device_type": "air_conditioner",
+     "device_class": "comfort", "level_power_kw": [0.6, 1.0, 1.4], "priority": 3,
+     "climate_mode": "cooling", "level_rates_c_per_min": [0.1, 0.2, 0.3]},
+    {"id": "washer", "name": "Washing machine", "room_id": "kitchen", "device_type": "washer",
+     "device_class": "deferrable", "level_power_kw": [1.8], "priority": 2, "interruptible": true, "run_minutes": 60},
+    {"id": "dishwasher", "name": "Dishwasher", "room_id": "kitchen", "device_type": "dishwasher",
+     "device_class": "deferrable", "level_power_kw": [1.5], "priority": 3, "interruptible": false, "run_minutes": 90},
+    {"id": "ev_charger", "name": "EV charger", "room_id": "living", "device_type": "ev_charger",
+     "device_class": "deferrable", "level_power_kw": [3.3], "priority": 1, "interruptible": true, "run_minutes": 120},
+    {"id": "kettle", "name": "Electric kettle", "room_id": "kitchen", "device_type": "kettle",
+     "device_class": "on_demand", "level_power_kw": [1.8], "priority": 1, "interruptible": true, "run_minutes": 3},
+    {"id": "oven", "name": "Oven", "room_id": "kitchen", "device_type": "oven",
+     "device_class": "on_demand", "level_power_kw": [2.0], "priority": 4, "interruptible": false, "run_minutes": 30}
+  ],
+  "residents": [
+    {"id": "alex", "name": "Alex", "location": "kitchen"},
+    {"id": "sam", "name": "Sam", "location": "study"}
+  ],
+  "routines": [
+    {"resident_id": "alex", "time": "07:00", "location": "kitchen"},
+    {"resident_id": "alex", "time": "08:30", "location": null},
+    {"resident_id": "alex", "time": "18:00", "location": "living"},
+    {"resident_id": "alex", "time": "22:30", "location": "bedroom"},
+    {"resident_id": "sam", "time": "08:00", "location": "study"},
+    {"resident_id": "sam", "time": "12:00", "location": "kitchen"},
+    {"resident_id": "sam", "time": "13:00", "location": "study"},
+    {"resident_id": "sam", "time": "19:00", "location": "living"},
+    {"resident_id": "sam", "time": "23:00", "location": "bedroom"}
+  ]
+}
