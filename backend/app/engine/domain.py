@@ -18,6 +18,10 @@ class DomainError(ValueError):
     """輸入不合法時拋出（提案 6.9 Invalid input），API 層會轉成錯誤訊息。"""
 
 
+class NotFoundError(DomainError):
+    """指定的 id 不存在（API 層會轉成 404）。"""
+
+
 # ---------------------------------------------------------------- 列舉型別
 
 

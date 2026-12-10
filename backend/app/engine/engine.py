@@ -13,9 +13,13 @@ from app.engine.domain import (
     Device,
     DeviceClass,
     DomainError,
+    NotFoundError,
     NotificationKind,
     OutdoorMode,
     PriorityHold,
+    Resident,
+    Room,
+    RoutineEntry,
     Schedule,
     Severity,
 )
@@ -258,7 +262,7 @@ class Engine:
         """驗證請求並更新 desired / 佇列，但不重新分配（排程啟動在 tick 中也會用到）。"""
         device = self.state.devices.get(device_id)
         if device is None:
-            raise DomainError(f"找不到裝置 {device_id}")
+            raise NotFoundError(f"找不到裝置 {device_id}")
         if device.faulted:
             raise DomainError(f"{device.name} 故障中，不接受請求")
         if device.device_class is DeviceClass.ESSENTIAL:
@@ -356,10 +360,10 @@ class Engine:
         self.reallocate(cause=f"{device.name} repaired")
 
     def _get_device(self, device_id: str) -> Device:
-        """用 id 找裝置，找不到就拋出 DomainError。"""
+        """用 id 找裝置，找不到就拋出 NotFoundError。"""
         device = self.state.devices.get(device_id)
         if device is None:
-            raise DomainError(f"找不到裝置 {device_id}")
+            raise NotFoundError(f"找不到裝置 {device_id}")
         return device
 
     def _turn_off(self, device_id: str) -> None:
@@ -424,9 +428,9 @@ class Engine:
         手動移動只覆蓋到該住戶的下一筆作息：下一筆作息到時，仍會照作息移動（提案 6.7）。
         """
         if resident_id not in self.state.residents:
-            raise DomainError(f"找不到住戶 {resident_id}")
+            raise NotFoundError(f"找不到住戶 {resident_id}")
         if location is not None and location not in self.state.rooms:
-            raise DomainError(f"找不到房間 {location}")
+            raise NotFoundError(f"找不到房間 {location}")
         self._move_resident(resident_id, location)
         name = self.state.residents[resident_id].name
         where = self.state.rooms[location].name if location else "away"
@@ -457,7 +461,7 @@ class Engine:
     def set_hold(self, room_id: str, end_minute: int, start_minute: int | None = None) -> None:
         """設定房間優先保留；每房最多一個，新的會取代舊的（提案 6.7）。"""
         if room_id not in self.state.rooms:
-            raise DomainError(f"找不到房間 {room_id}")
+            raise NotFoundError(f"找不到房間 {room_id}")
         hold = PriorityHold(room_id=room_id, end_minute=end_minute, start_minute=start_minute)
         hold.validate(self.state.minute)
         self._clear_hold_timers(room_id)
@@ -492,7 +496,7 @@ class Engine:
         """排程在指定模擬分鐘啟動裝置，啟動時與手動請求走同樣的容量檢查（提案 3）。"""
         device = self.state.devices.get(device_id)
         if device is None:
-            raise DomainError(f"找不到裝置 {device_id}")
+            raise NotFoundError(f"找不到裝置 {device_id}")
         if device.device_class is DeviceClass.ESSENTIAL:
             raise DomainError(f"{device.name} 是基本負載，不能排程")
         if start_minute <= self.state.minute:
@@ -507,8 +511,152 @@ class Engine:
     def remove_schedule(self, schedule_id: str) -> None:
         """刪除尚未觸發的排程。"""
         if self.state.schedules.pop(schedule_id, None) is None:
-            raise DomainError(f"找不到排程 {schedule_id}")
+            raise NotFoundError(f"找不到排程 {schedule_id}")
         self.scheduler.cancel(TimerKind.SCHEDULED_START, schedule_id)
+
+    # ---------------------------------------------------------- 設定變更（提案 3、6.9）
+
+    def set_outdoor_profile(self, min_c: float, max_c: float) -> None:
+        """修改每日室外曲線的最低 / 最高溫。釘選模式下要恢復曲線後才會用到。"""
+        household = self.state.household
+        old = (household.outdoor_min_c, household.outdoor_max_c)
+        household.outdoor_min_c, household.outdoor_max_c = min_c, max_c
+        try:
+            household.validate()
+        except DomainError:
+            household.outdoor_min_c, household.outdoor_max_c = old
+            raise
+        self.state.outdoor_temp_c = outdoor_temp(household, self.state.minute)
+
+    def upsert_room(
+        self,
+        room_id: str,
+        name: str,
+        target_temp_c: float,
+        heat_leak_k: float = 0.02,
+        current_temp_c: float | None = None,
+    ) -> Room:
+        """新增或修改房間。新房間沒給室溫時，從目前室外溫度開始。"""
+        existing = self.state.rooms.get(room_id)
+        if current_temp_c is None:
+            current_temp_c = existing.current_temp_c if existing else self.state.outdoor_temp_c
+        room = Room(room_id, name, target_temp_c, current_temp_c, heat_leak_k)
+        room.validate()  # 目標溫度 16–30 °C（提案 6.9 Invalid input）
+        self.state.rooms[room_id] = room
+        self._update_thermostats()  # 目標溫度改變會影響恆溫器需求
+        self.reallocate(cause=f"{name} settings changed")
+        return room
+
+    def delete_room(self, room_id: str) -> None:
+        """刪除房間；房間裡還有裝置或住戶就拒絕（提案 6.9）。"""
+        room = self._get_room(room_id)
+        if self.state.devices_in_room(room_id):
+            raise DomainError(f"{room.name} 裡還有裝置，不能刪除")
+        if self.state.residents_in_room(room_id):
+            raise DomainError(f"{room.name} 裡還有住戶，不能刪除")
+        if any(entry.location == room_id for entry in self.state.routines):
+            raise DomainError(f"還有作息會移動到 {room.name}，請先修改作息")
+        if room_id in self.state.holds:
+            self._clear_hold_timers(room_id)
+            del self.state.holds[room_id]
+        self.state.vacating_until.pop(room_id, None)
+        self.scheduler.cancel(TimerKind.VACANCY_EXPIRY, room_id)
+        del self.state.rooms[room_id]
+        self.reallocate(cause=f"{room.name} deleted")
+
+    def upsert_device(self, device: Device) -> Device:
+        """新增或修改裝置規格。修改時保留執行期狀態，新的功率在這次分配就生效（提案 6.9）。"""
+        device.validate()
+        self._get_room(device.room_id)
+        if device.device_class is DeviceClass.COMFORT:
+            for other in self.state.devices_in_room(device.room_id):
+                if other.id != device.id and other.climate_mode is device.climate_mode:
+                    raise DomainError(f"這個房間已經有一台{device.climate_mode.value}裝置")
+        old = self.state.devices.get(device.id)
+        if old is not None:
+            if old.device_class is not device.device_class or old.room_id != device.room_id:
+                self._turn_off(device.id)  # 類別或房間改變：從 Off 重新開始比較單純
+                device.faulted = old.faulted
+            else:
+                self._copy_runtime(old, device)
+        if device.device_class is DeviceClass.ESSENTIAL:
+            device.desired_level = device.max_level
+        self.state.devices[device.id] = device
+        self._update_thermostats()
+        self.reallocate(cause=f"{device.name} settings changed")
+        return device
+
+    def _copy_runtime(self, old: Device, new: Device) -> None:
+        """把舊裝置的執行期欄位搬到新設定上，檔位超過新的最高檔就降到最高檔。"""
+        new.enabled = old.enabled
+        new.thermostat_on = old.thermostat_on
+        new.desired_level = min(old.desired_level, new.max_level)
+        new.granted_level = min(old.granted_level, new.max_level)
+        new.remaining_minutes = old.remaining_minutes
+        new.started_at = old.started_at
+        new.faulted = old.faulted
+
+    def delete_device(self, device_id: str) -> None:
+        """刪除裝置：離開佇列、取消排程，釋放的電重新分配（提案 6.9）。"""
+        device = self._get_device(device_id)
+        self._turn_off(device_id)
+        for schedule_id in [
+            s.id for s in self.state.schedules.values() if s.device_id == device_id
+        ]:
+            self.remove_schedule(schedule_id)
+        del self.state.devices[device_id]
+        self.reallocate(cause=f"{device.name} deleted")
+
+    def upsert_resident(self, resident_id: str, name: str, location: str | None = None) -> None:
+        """新增住戶（放在 location），或修改既有住戶的名字（位置用 move_resident 改）。"""
+        resident = self.state.residents.get(resident_id)
+        if resident is not None:
+            resident.name = name
+            return
+        if location is not None:
+            self._get_room(location)
+        self.state.residents[resident_id] = Resident(resident_id, name)
+        self._move_resident(resident_id, location)
+        self.reallocate(cause=f"{name} added")
+
+    def delete_resident(self, resident_id: str) -> None:
+        """刪除住戶與他的作息；他離開的房間會進入寬限。"""
+        resident = self._get_resident(resident_id)
+        self._move_resident(resident_id, None)
+        del self.state.residents[resident_id]
+        self._replace_routines([e for e in self.state.routines if e.resident_id != resident_id])
+        self.reallocate(cause=f"{resident.name} removed")
+
+    def set_routine(self, resident_id: str, entries: list[RoutineEntry]) -> None:
+        """整份取代某位住戶的作息表（提案 3）。"""
+        self._get_resident(resident_id)
+        for entry in entries:
+            entry.validate()
+            if entry.resident_id != resident_id:
+                raise DomainError("作息的住戶 id 不一致")
+            if entry.location is not None:
+                self._get_room(entry.location)
+        others = [e for e in self.state.routines if e.resident_id != resident_id]
+        self._replace_routines(others + entries)
+
+    def _replace_routines(self, routines: list[RoutineEntry]) -> None:
+        """換掉整份作息表並重排計時器（計時器用作息的索引，所以要全部重排）。"""
+        for resident_id in {e.resident_id for e in self.state.routines}:
+            self.scheduler.cancel(TimerKind.ROUTINE_MOVE, resident_id)
+        self.state.routines = routines
+        self._schedule_routines()
+
+    def _get_room(self, room_id: str) -> Room:
+        room = self.state.rooms.get(room_id)
+        if room is None:
+            raise NotFoundError(f"找不到房間 {room_id}")
+        return room
+
+    def _get_resident(self, resident_id: str) -> Resident:
+        resident = self.state.residents.get(resident_id)
+        if resident is None:
+            raise NotFoundError(f"找不到住戶 {resident_id}")
+        return resident
 
     # ---------------------------------------------------------- 計時器處理
 

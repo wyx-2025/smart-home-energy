@@ -35,6 +35,16 @@ uv run uvicorn app.main:app --reload     # 啟動後端
 
 - API 文件（也可當測試介面）：http://127.0.0.1:8000/docs
 - 健康檢查：http://127.0.0.1:8000/health
+- 即時狀態：http://127.0.0.1:8000/api/state（WebSocket：`ws://127.0.0.1:8000/ws`）
+
+API 分成四組（詳細參數見 /docs）：
+
+| 分組 | 路徑 | 用途 |
+|---|---|---|
+| monitoring | `GET /api/state`、`/api/notifications`、`/api/log` | 即時狀態、通知、決策紀錄 |
+| configuration | `PUT/DELETE /api/rooms/{id}`、`/api/devices/{id}`、`/api/residents/{id}`，`PUT /api/household` | 設定（會存進 SQLite） |
+| resident actions | `POST /api/devices/{id}/level`、`/api/queue/...`、`/api/rooms/{id}/hold`、`/api/schedules` | 住戶操作 |
+| simulation panel | `/api/sim/...` | 時鐘、室外溫度、故障、容量、控制器、情境、重置 |
 
 程式碼檢查：`uv run ruff check .`、`uv run ruff format .`
 

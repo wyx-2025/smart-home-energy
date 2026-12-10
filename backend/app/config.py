@@ -10,8 +10,10 @@ class Settings(BaseSettings):
 
     app_name: str = "Smart Home Energy & Comfort Automation"
     debug: bool = False
-    # SQLite 檔案位置（第 11 步才會用到）
+    # SQLite 檔案位置（相對於啟動時所在的 backend/ 資料夾）
     database_url: str = "sqlite:///./data/smarthome.db"
+    # 允許哪些網址的前端呼叫 API（CORS）；"*" = 全部，開發時最方便
+    cors_origins: list[str] = ["*"]
 
 
 # 整個程式共用同一份設定
