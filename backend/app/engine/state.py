@@ -44,7 +44,8 @@ class SimulationState:
     holds: dict[str, PriorityHold] = field(default_factory=dict)  # key = room_id，每房最多一個
     schedules: dict[str, Schedule] = field(default_factory=dict)
 
-    # ---- 執行期資料（之後的步驟會用到）----
+    # ---- 執行期資料 ----
+    outdoor_temp_c: float = 0.0  # 目前室外溫度，每個 tick 更新
     deferred_queue: list[str] = field(default_factory=list)  # 延後佇列，存 device id，前面先跑
     run_now_orders: list[str] = field(default_factory=list)  # 「立即執行」指令，依下令順序
     pending_requests: list[str] = field(default_factory=list)  # 尚未處理的 on-demand 啟動請求
