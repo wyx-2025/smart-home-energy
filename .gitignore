@@ -221,3 +221,6 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# 專案自訂：SQLite 資料庫檔（由程式自動建立）
+backend/data/*.db
