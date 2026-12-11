@@ -54,7 +54,7 @@ void main() {
 
     await tester.tap(railItem('設定'));
     await tester.pumpAndSettle();
-    expect(find.textContaining('房間與裝置的新增、修改、刪除（第 7 步）'), findsOneWidget);
+    expect(find.text('新增房間'), findsOneWidget);
 
     await tester.tap(railItem('模擬面板'));
     await tester.pumpAndSettle();
