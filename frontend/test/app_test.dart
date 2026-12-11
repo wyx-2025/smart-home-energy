@@ -7,6 +7,7 @@ import 'package:smart_home_frontend/app.dart';
 import 'package:smart_home_frontend/core/api/ws_client.dart';
 import 'package:smart_home_frontend/core/models/models.dart';
 import 'package:smart_home_frontend/core/providers.dart';
+import 'package:smart_home_frontend/core/widgets/status_indicators.dart';
 
 import 'fixture.dart';
 
@@ -84,7 +85,12 @@ void main() {
   testWidgets('斷線時連線燈變紅', (tester) async {
     await pumpApp(tester, status: ConnectionStatus.disconnected);
     expect(find.text('已斷線'), findsOneWidget);
-    final dot = tester.widget<Icon>(find.byIcon(Icons.circle));
+    final dot = tester.widget<Icon>(
+      find.descendant(
+        of: find.byType(ConnectionLight),
+        matching: find.byIcon(Icons.circle),
+      ),
+    );
     expect(dot.color, Colors.red);
   });
 }
