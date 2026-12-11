@@ -1,0 +1,419 @@
+{
+  "clock": {
+    "minute": 785,
+    "text": "Day 1 13:05",
+    "paused": true,
+    "speed": 1.0
+  },
+  "household": {
+    "capacity_kw": 6.0,
+    "total_power_kw": 3.65,
+    "load_ratio": 0.608,
+    "outdoor_temp_c": 39.86,
+    "outdoor_mode": "profile",
+    "outdoor_min_c": 30.0,
+    "outdoor_max_c": 40.0,
+    "outdoor_manual_c": null,
+    "controller_enabled": true,
+    "breaker_tripped": false
+  },
+  "rooms": [
+    {
+      "id": "living",
+      "name": "Living room",
+      "target_temp_c": 25.0,
+      "current_temp_c": 31.31,
+      "heat_leak_k": 0.02,
+      "occupancy": "occupied",
+      "effectively_occupied": true,
+      "resident_ids": [
+        "alex"
+      ],
+      "hold": null
+    },
+    {
+      "id": "kitchen",
+      "name": "Kitchen",
+      "target_temp_c": 26.0,
+      "current_temp_c": 29.14,
+      "heat_leak_k": 0.02,
+      "occupancy": "vacant",
+      "effectively_occupied": false,
+      "resident_ids": [],
+      "hold": null
+    },
+    {
+      "id": "bedroom",
+      "name": "Bedroom",
+      "target_temp_c": 25.0,
+      "current_temp_c": 31.31,
+      "heat_leak_k": 0.02,
+      "occupancy": "vacant",
+      "effectively_occupied": true,
+      "resident_ids": [],
+      "hold": {
+        "start_minute": null,
+        "end_minute": 1380,
+        "end_text": "Day 1 23:00",
+        "active": true
+      }
+    },
+    {
+      "id": "study",
+      "name": "Study",
+      "target_temp_c": 25.0,
+      "current_temp_c": 32.75,
+      "heat_leak_k": 0.02,
+      "occupancy": "occupied",
+      "effectively_occupied": true,
+      "resident_ids": [
+        "sam"
+      ],
+      "hold": null
+    }
+  ],
+  "devices": [
+    {
+      "id": "fridge",
+      "name": "Refrigerator",
+      "room_id": "kitchen",
+      "device_type": "refrigerator",
+      "device_class": "essential",
+      "level_power_kw": [
+        0.15
+      ],
+      "priority": 5,
+      "interruptible": false,
+      "run_minutes": null,
+      "climate_mode": null,
+      "level_rates_c_per_min": [],
+      "status": "running",
+      "enabled": false,
+      "desired_level": 1,
+      "granted_level": 1,
+      "power_kw": 0.15,
+      "remaining_minutes": null,
+      "queue_position": null,
+      "run_now_ordered": false,
+      "faulted": false
+    },
+    {
+      "id": "router_lights",
+      "name": "Router & lighting",
+      "room_id": "living",
+      "device_type": "router_lighting",
+      "device_class": "essential",
+      "level_power_kw": [
+        0.1
+      ],
+      "priority": 5,
+      "interruptible": false,
+      "run_minutes": null,
+      "climate_mode": null,
+      "level_rates_c_per_min": [],
+      "status": "running",
+      "enabled": false,
+      "desired_level": 1,
+      "granted_level": 1,
+      "power_kw": 0.1,
+      "remaining_minutes": null,
+      "queue_position": null,
+      "run_now_ordered": false,
+      "faulted": false
+    },
+    {
+      "id": "ac_living",
+      "name": "Living room AC",
+      "room_id": "living",
+      "device_type": "air_conditioner",
+      "device_class": "comfort",
+      "level_power_kw": [
+        0.8,
+        1.4,
+        2.0
+      ],
+      "priority": 4,
+      "interruptible": true,
+      "run_minutes": null,
+      "climate_mode": "cooling",
+      "level_rates_c_per_min": [
+        0.1,
+        0.2,
+        0.3
+      ],
+      "status": "running",
+      "enabled": true,
+      "desired_level": 3,
+      "granted_level": 3,
+      "power_kw": 2.0,
+      "remaining_minutes": null,
+      "queue_position": null,
+      "run_now_ordered": false,
+      "faulted": false
+    },
+    {
+      "id": "ac_bedroom",
+      "name": "Bedroom AC",
+      "room_id": "bedroom",
+      "device_type": "air_conditioner",
+      "device_class": "comfort",
+      "level_power_kw": [
+        0.6,
+        1.0,
+        1.4
+      ],
+      "priority": 4,
+      "interruptible": true,
+      "run_minutes": null,
+      "climate_mode": "cooling",
+      "level_rates_c_per_min": [
+        0.1,
+        0.2,
+        0.3
+      ],
+      "status": "running",
+      "enabled": true,
+      "desired_level": 3,
+      "granted_level": 3,
+      "power_kw": 1.4,
+      "remaining_minutes": null,
+      "queue_position": null,
+      "run_now_ordered": false,
+      "faulted": false
+    },
+    {
+      "id": "ac_study",
+      "name": "Study AC",
+      "room_id": "study",
+      "device_type": "air_conditioner",
+      "device_class": "comfort",
+      "level_power_kw": [
+        0.6,
+        1.0,
+        1.4
+      ],
+      "priority": 3,
+      "interruptible": true,
+      "run_minutes": null,
+      "climate_mode": "cooling",
+      "level_rates_c_per_min": [
+        0.1,
+        0.2,
+        0.3
+      ],
+      "status": "faulted",
+      "enabled": false,
+      "desired_level": 0,
+      "granted_level": 0,
+      "power_kw": 0.0,
+      "remaining_minutes": null,
+      "queue_position": null,
+      "run_now_ordered": false,
+      "faulted": true
+    },
+    {
+      "id": "washer",
+      "name": "Washing machine",
+      "room_id": "kitchen",
+      "device_type": "washer",
+      "device_class": "deferrable",
+      "level_power_kw": [
+        1.8
+      ],
+      "priority": 2,
+      "interruptible": true,
+      "run_minutes": 60,
+      "climate_mode": null,
+      "level_rates_c_per_min": [],
+      "status": "deferred",
+      "enabled": false,
+      "desired_level": 1,
+      "granted_level": 0,
+      "power_kw": 0.0,
+      "remaining_minutes": null,
+      "queue_position": 2,
+      "run_now_ordered": false,
+      "faulted": false
+    },
+    {
+      "id": "dishwasher",
+      "name": "Dishwasher",
+      "room_id": "kitchen",
+      "device_type": "dishwasher",
+      "device_class": "deferrable",
+      "level_power_kw": [
+        1.5
+      ],
+      "priority": 3,
+      "interruptible": false,
+      "run_minutes": 90,
+      "climate_mode": null,
+      "level_rates_c_per_min": [],
+      "status": "off",
+      "enabled": false,
+      "desired_level": 0,
+      "granted_level": 0,
+      "power_kw": 0.0,
+      "remaining_minutes": null,
+      "queue_position": null,
+      "run_now_ordered": false,
+      "faulted": false
+    },
+    {
+      "id": "ev_charger",
+      "name": "EV charger",
+      "room_id": "living",
+      "device_type": "ev_charger",
+      "device_class": "deferrable",
+      "level_power_kw": [
+        3.3
+      ],
+      "priority": 1,
+      "interruptible": true,
+      "run_minutes": 120,
+      "climate_mode": null,
+      "level_rates_c_per_min": [],
+      "status": "deferred",
+      "enabled": false,
+      "desired_level": 1,
+      "granted_level": 0,
+      "power_kw": 0.0,
+      "remaining_minutes": null,
+      "queue_position": 1,
+      "run_now_ordered": false,
+      "faulted": false
+    },
+    {
+      "id": "kettle",
+      "name": "Electric kettle",
+      "room_id": "kitchen",
+      "device_type": "kettle",
+      "device_class": "on_demand",
+      "level_power_kw": [
+        1.8
+      ],
+      "priority": 1,
+      "interruptible": true,
+      "run_minutes": 3,
+      "climate_mode": null,
+      "level_rates_c_per_min": [],
+      "status": "off",
+      "enabled": false,
+      "desired_level": 0,
+      "granted_level": 0,
+      "power_kw": 0.0,
+      "remaining_minutes": null,
+      "queue_position": null,
+      "run_now_ordered": false,
+      "faulted": false
+    },
+    {
+      "id": "oven",
+      "name": "Oven",
+      "room_id": "kitchen",
+      "device_type": "oven",
+      "device_class": "on_demand",
+      "level_power_kw": [
+        2.0
+      ],
+      "priority": 4,
+      "interruptible": false,
+      "run_minutes": 30,
+      "climate_mode": null,
+      "level_rates_c_per_min": [],
+      "status": "off",
+      "enabled": false,
+      "desired_level": 0,
+      "granted_level": 0,
+      "power_kw": 0.0,
+      "remaining_minutes": null,
+      "queue_position": null,
+      "run_now_ordered": false,
+      "faulted": false
+    }
+  ],
+  "residents": [
+    {
+      "id": "alex",
+      "name": "Alex",
+      "location": "living",
+      "routine": [
+        {
+          "time": "07:00",
+          "location": "kitchen"
+        },
+        {
+          "time": "08:30",
+          "location": null
+        },
+        {
+          "time": "18:00",
+          "location": "living"
+        },
+        {
+          "time": "22:30",
+          "location": "bedroom"
+        }
+      ]
+    },
+    {
+      "id": "sam",
+      "name": "Sam",
+      "location": "study",
+      "routine": [
+        {
+          "time": "08:00",
+          "location": "study"
+        },
+        {
+          "time": "12:00",
+          "location": "kitchen"
+        },
+        {
+          "time": "13:00",
+          "location": "study"
+        },
+        {
+          "time": "19:00",
+          "location": "living"
+        },
+        {
+          "time": "23:00",
+          "location": "bedroom"
+        }
+      ]
+    }
+  ],
+  "deferred_queue": [
+    "ev_charger",
+    "washer"
+  ],
+  "schedules": [
+    {
+      "id": "sch1",
+      "device_id": "dishwasher",
+      "start_minute": 1350,
+      "start_text": "Day 1 22:30",
+      "level": 1
+    }
+  ],
+  "warnings": [
+    {
+      "kind": "load_management_active",
+      "since_minute": 780
+    }
+  ],
+  "notifications": [
+    {
+      "id": 1,
+      "minute": 780,
+      "time_text": "Day 1 13:00",
+      "kind": "faulted",
+      "severity": "warning",
+      "message": "Study AC faulted: 1.40 kW released and redistributed.",
+      "targets": [
+        "ac_study"
+      ]
+    }
+  ]
+}
