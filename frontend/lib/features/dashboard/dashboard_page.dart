@@ -1,4 +1,4 @@
-/// 監看儀表板（提案 3 Live monitoring）。第 4 步：總覽、警告、房間；第 5–6 步再加入裝置、通知與圖表。
+/// 監看儀表板（提案 3 Live monitoring）。總覽、警告、房間、裝置、佇列與排程；第 6 步再加入通知與圖表。
 library;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -6,8 +6,13 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/models/models.dart';
 import '../../core/providers.dart';
+import '../../core/widgets/feedback.dart';
+import 'widgets/device_list.dart';
+import 'widgets/hold_dialog.dart';
 import 'widgets/household_card.dart';
+import 'widgets/queue_panel.dart';
 import 'widgets/room_card.dart';
+import 'widgets/schedule_panel.dart';
 import 'widgets/warnings_bar.dart';
 
 class DashboardPage extends ConsumerWidget {
@@ -32,7 +37,7 @@ class DashboardPage extends ConsumerWidget {
 }
 
 /// 有資料時的儀表板內容。獨立成一個 Widget，測試時可以直接給假資料。
-class DashboardView extends StatelessWidget {
+class DashboardView extends ConsumerWidget {
   const DashboardView({super.key, required this.state});
 
   final AppState state;
@@ -47,8 +52,9 @@ class DashboardView extends StatelessWidget {
   ];
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final textTheme = Theme.of(context).textTheme;
+    final api = ref.read(apiClientProvider);
     return ListView(
       padding: const EdgeInsets.all(24),
       children: [
@@ -72,15 +78,29 @@ class DashboardView extends StatelessWidget {
                 hasClimateDevice: state
                     .devicesInRoom(room.id)
                     .any((d) => d.isComfort),
+                onSetHold: () => showDialog<void>(
+                  context: context,
+                  builder: (_) => HoldDialog(room: room),
+                ),
+                onCancelHold: () =>
+                    runApi(context, () => api.cancelHold(room.id)),
               ),
           ],
         ),
         const SizedBox(height: 24),
-        Card(
+        Text('裝置', style: textTheme.titleLarge),
+        const SizedBox(height: 8),
+        DeviceList(state: state),
+        const SizedBox(height: 16),
+        QueuePanel(queued: state.queuedDevices),
+        const SizedBox(height: 16),
+        SchedulePanel(state: state),
+        const SizedBox(height: 24),
+        const Card(
           child: ListTile(
-            leading: const Icon(Icons.construction),
-            title: const Text('之後會加入'),
-            subtitle: const Text('裝置狀態與開關、延後佇列（第 5 步）；通知、決策紀錄與用電圖表（第 6 步）'),
+            leading: Icon(Icons.construction),
+            title: Text('之後會加入'),
+            subtitle: Text('通知、決策紀錄與用電圖表（第 6 步）'),
           ),
         ),
       ],

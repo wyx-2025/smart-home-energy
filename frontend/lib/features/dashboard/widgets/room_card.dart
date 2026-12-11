@@ -13,6 +13,8 @@ class RoomCard extends StatelessWidget {
     required this.residentNames,
     required this.powerKw,
     this.hasClimateDevice = false,
+    this.onSetHold,
+    this.onCancelHold,
   });
 
   final Room room;
@@ -25,6 +27,12 @@ class RoomCard extends StatelessWidget {
 
   /// 房間裡有沒有冷暖氣（沒有就不必提示「冷暖氣不運作」）
   final bool hasClimateDevice;
+
+  /// 按「保留」時呼叫；null 就不顯示按鈕
+  final VoidCallback? onSetHold;
+
+  /// 按「取消保留」時呼叫；只有房間有保留時才顯示
+  final VoidCallback? onCancelHold;
 
   /// 卡片寬度：一排放得下 3–4 張
   static const width = 280.0;
@@ -98,6 +106,27 @@ class RoomCard extends StatelessWidget {
                 ),
               if (hasClimateDevice && !room.effectivelyOccupied)
                 const _Line(icon: Icons.ac_unit, text: '沒人，冷暖氣不運作'),
+              if (onSetHold != null || (hold != null && onCancelHold != null))
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Wrap(
+                    spacing: 8,
+                    children: [
+                      if (onSetHold != null)
+                        TextButton.icon(
+                          icon: const Icon(Icons.lock_clock, size: 18),
+                          label: Text(hold == null ? '保留' : '修改保留'),
+                          onPressed: onSetHold,
+                        ),
+                      if (hold != null && onCancelHold != null)
+                        TextButton.icon(
+                          icon: const Icon(Icons.lock_open, size: 18),
+                          label: const Text('取消保留'),
+                          onPressed: onCancelHold,
+                        ),
+                    ],
+                  ),
+                ),
             ],
           ),
         ),
