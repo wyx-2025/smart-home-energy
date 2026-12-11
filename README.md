@@ -15,7 +15,11 @@ backend/     FastAPI 後端與模擬引擎（Python）
     scenarios/  種子資料與情境預設
   migrations/  alembic 資料庫結構遷移
   tests/       pytest 測試
-frontend/    Flutter Web 前端（之後加入）
+frontend/    Flutter Web 前端（Dart）
+  lib/
+    core/       共用設定與元件（後端位址、外框、導覽列）
+    features/   三個主要畫面：監看、設定、模擬面板
+  test/        flutter 測試
 docs/        規格文件與測試指南（之後加入）
 ```
 
@@ -49,3 +53,16 @@ API 分成四組（詳細參數見 /docs）：
 程式碼檢查：`uv run ruff check .`、`uv run ruff format .`
 
 修改 `app/db/models.py` 後，用 `uv run alembic revision --autogenerate -m "說明"` 產生新的 migration。
+
+## How to Run（前端）
+
+需求：Flutter 3.50 以上、Chrome。先依上面步驟啟動後端，再開另一個終端機：
+
+```bash
+cd frontend
+flutter pub get          # 下載套件
+flutter test             # 執行測試
+flutter run -d chrome    # 用 Chrome 打開前端
+```
+
+更多說明見 [frontend/README.md](frontend/README.md)。

@@ -15,6 +15,8 @@ downloads/
 eggs/
 .eggs/
 lib/
+# Flutter 的程式碼資料夾 frontend/lib/ 不能被上面那行忽略
+!frontend/lib/
 lib64/
 parts/
 sdist/
