@@ -1,0 +1,54 @@
+[
+  {
+    "minute": 785,
+    "time_text": "Day 1 13:05",
+    "action": "warning_on",
+    "target": "high_load",
+    "cause": "condition became active",
+    "values": {
+      "total_kw": 5.45
+    }
+  },
+  {
+    "minute": 780,
+    "time_text": "Day 1 13:00",
+    "action": "notify_faulted",
+    "target": "ac_study",
+    "cause": "Study AC faulted: 1.40 kW released and redistributed.",
+    "values": {}
+  },
+  {
+    "minute": 780,
+    "time_text": "Day 1 13:00",
+    "action": "defer",
+    "target": "washer",
+    "cause": "Washing machine postponed: not enough capacity",
+    "values": {
+      "required_kw": 1.8,
+      "total_kw": 5.05,
+      "capacity_kw": 6.0
+    }
+  },
+  {
+    "minute": 780,
+    "time_text": "Day 1 13:00",
+    "action": "warning_on",
+    "target": "load_management_active",
+    "cause": "condition became active",
+    "values": {
+      "total_kw": 5.05
+    }
+  },
+  {
+    "minute": 780,
+    "time_text": "Day 1 13:00",
+    "action": "defer",
+    "target": "ev_charger",
+    "cause": "EV charger postponed: not enough capacity",
+    "values": {
+      "required_kw": 3.3,
+      "total_kw": 5.05,
+      "capacity_kw": 6.0
+    }
+  }
+]

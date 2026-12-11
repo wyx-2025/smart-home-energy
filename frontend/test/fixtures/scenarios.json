@@ -1,0 +1,42 @@
+[
+  {
+    "name": "1_evening_return",
+    "title": "1. Evening return",
+    "description": "18:00, both residents are away and the house is hot (30 °C, outdoor 33 °C). Bring them home and start several devices: the controller queues or throttles instead of overloading."
+  },
+  {
+    "name": "2_kettle_near_capacity",
+    "title": "2. Kettle near capacity",
+    "description": "15:00, 35 °C outside. Three ACs run on high (5.05 kW of 6.0 kW). Start the electric kettle: it is granted and the AC in the unoccupied study is suspended."
+  },
+  {
+    "name": "3_heatwave_washer",
+    "title": "3. Heatwave with a deferred washer",
+    "description": "13:00 on a 30–40 °C heatwave day. Three ACs are cooling and the EV charger and washing machine wait in the queue. Move the washer to the front, then order it to run immediately."
+  },
+  {
+    "name": "4_vacancy_grace",
+    "title": "4. Moving between rooms (5-minute grace)",
+    "description": "09:00, Sam works in the study with the AC on; Alex is out. Move Sam to the living room and step the clock: the study stays effectively occupied for 5 minutes."
+  },
+  {
+    "name": "5_bedroom_hold",
+    "title": "5. Bedroom priority hold in the evening",
+    "description": "21:00, both residents are in the living room and capacity is limited to 2.6 kW. The empty bedroom's AC gets no power until a priority hold makes the bedroom count as occupied."
+  },
+  {
+    "name": "6_ac_fault",
+    "title": "6. AC fault in an occupied room",
+    "description": "14:00, 35 °C outside, capacity 3.0 kW. Sam is in the study with the AC on high; the washing machine waits in the queue. Inject a fault into the study AC."
+  },
+  {
+    "name": "7_capacity_drop",
+    "title": "7. Capacity drop interrupts committed devices",
+    "description": "10:00, the EV charger and washing machine are both running (5.35 kW). Lower the capacity to 3.0 kW: the lower-priority EV charger is interrupted and returns to the front of the queue."
+  },
+  {
+    "name": "8_evening_no_controller",
+    "title": "8. Evening return without the controller",
+    "description": "Same as scenario 1, but the controller is disabled. Repeat the same actions: every request is granted and the main breaker trips."
+  }
+]
