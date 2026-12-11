@@ -58,7 +58,7 @@ void main() {
 
     await tester.tap(railItem('模擬面板'));
     await tester.pumpAndSettle();
-    expect(find.textContaining('載入 8 個測試情境、重置回種子家庭'), findsOneWidget);
+    expect(find.text('測試情境'), findsOneWidget);
 
     await tester.tap(railItem('監看'));
     await tester.pumpAndSettle();
