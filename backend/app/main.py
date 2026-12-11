@@ -2,14 +2,18 @@
 
 啟動方式（在 backend/ 資料夾內）：
     uv run uvicorn app.main:app --reload
+
+如果已經執行過 flutter build web，打開 http://127.0.0.1:8000 就是前端畫面。
 """
 
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from fastapi.staticfiles import StaticFiles
 
 from app.api import config, control, health, simulation, state, ws
 from app.config import settings
@@ -17,8 +21,8 @@ from app.engine.domain import DomainError, NotFoundError
 from app.services.simulation import SimulationService
 
 
-def create_app(database_url: str | None = None) -> FastAPI:
-    """建立並設定 FastAPI 應用程式。測試時可以傳入另一個資料庫網址。"""
+def create_app(database_url: str | None = None, web_dir: str | None = None) -> FastAPI:
+    """建立並設定 FastAPI 應用程式。測試時可以傳入另一個資料庫網址與網頁資料夾。"""
     service = SimulationService(database_url or settings.database_url)
 
     @asynccontextmanager
@@ -47,7 +51,23 @@ def create_app(database_url: str | None = None) -> FastAPI:
 
     for module in (health, state, config, control, simulation, ws):
         app.include_router(module.router)
+    _serve_web(app, Path(web_dir or settings.web_dir))
     return app
+
+
+def _serve_web(app: FastAPI, directory: Path) -> None:
+    """把建置好的 Flutter 網頁掛在 /（要放在所有 API 路由之後，API 才會優先比對）。"""
+    if (directory / "index.html").is_file():
+        app.mount("/", StaticFiles(directory=directory, html=True), name="web")
+        return
+
+    @app.get("/", include_in_schema=False)
+    def no_web() -> dict[str, str]:
+        """還沒建置前端時，告訴使用者怎麼做。"""
+        return {
+            "message": "後端已啟動。前端尚未建置：在 frontend/ 執行 flutter build web，"
+            "或用 flutter run -d chrome 開發。API 文件在 /docs。"
+        }
 
 
 app = create_app()

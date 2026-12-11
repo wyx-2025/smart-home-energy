@@ -22,6 +22,9 @@ const navItems = [
   NavItem('/simulation', Icons.science_outlined, '模擬面板'),
 ];
 
+/// 視窗比這個窄（手機）時，導覽列改放到畫面下方
+const narrowWidth = 700.0;
+
 /// 外框本體。child 是目前網址對應的畫面，由 go_router 的 ShellRoute 傳進來。
 class AppShell extends StatelessWidget {
   const AppShell({super.key, required this.location, required this.child});
@@ -38,35 +41,53 @@ class AppShell extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final narrow = MediaQuery.sizeOf(context).width < narrowWidth;
+    void go(int index) => context.go(navItems[index].path);
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Smart Home Energy & Comfort'),
+        // 手機寬度放不下名稱，只留時鐘與連線燈
+        title: narrow ? null : const Text('Smart Home Energy & Comfort'),
         // 右邊：模擬時鐘與連線燈
-        actions: const [
-          ClockDisplay(),
-          SizedBox(width: 24),
-          ConnectionLight(),
-          SizedBox(width: 16),
+        actions: [
+          const ClockDisplay(),
+          SizedBox(width: narrow ? 8 : 24),
+          const ConnectionLight(),
+          const SizedBox(width: 16),
         ],
       ),
-      body: Row(
-        children: [
-          NavigationRail(
-            selectedIndex: selectedIndex,
-            labelType: NavigationRailLabelType.all,
-            onDestinationSelected: (index) => context.go(navItems[index].path),
-            destinations: [
-              for (final item in navItems)
-                NavigationRailDestination(
-                  icon: Icon(item.icon),
-                  label: Text(item.label),
+      body: narrow
+          ? child
+          : Row(
+              children: [
+                NavigationRail(
+                  selectedIndex: selectedIndex,
+                  labelType: NavigationRailLabelType.all,
+                  onDestinationSelected: go,
+                  destinations: [
+                    for (final item in navItems)
+                      NavigationRailDestination(
+                        icon: Icon(item.icon),
+                        label: Text(item.label),
+                      ),
+                  ],
                 ),
-            ],
-          ),
-          const VerticalDivider(width: 1),
-          Expanded(child: child),
-        ],
-      ),
+                const VerticalDivider(width: 1),
+                Expanded(child: child),
+              ],
+            ),
+      bottomNavigationBar: narrow
+          ? NavigationBar(
+              selectedIndex: selectedIndex,
+              onDestinationSelected: go,
+              destinations: [
+                for (final item in navItems)
+                  NavigationDestination(
+                    icon: Icon(item.icon),
+                    label: item.label,
+                  ),
+              ],
+            )
+          : null,
     );
   }
 }

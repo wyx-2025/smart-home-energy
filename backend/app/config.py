@@ -14,6 +14,8 @@ class Settings(BaseSettings):
     database_url: str = "sqlite:///./data/smarthome.db"
     # 允許哪些網址的前端呼叫 API（CORS）；"*" = 全部，開發時最方便
     cors_origins: list[str] = ["*"]
+    # flutter build web 的輸出資料夾；存在時由後端直接提供網頁（同一個網址）
+    web_dir: str = "../frontend/build/web"
 
 
 # 整個程式共用同一份設定

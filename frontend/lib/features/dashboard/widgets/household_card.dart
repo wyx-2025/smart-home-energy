@@ -24,9 +24,9 @@ class HouseholdCard extends StatelessWidget {
           children: [
             Text('家庭用電', style: textTheme.titleMedium),
             const SizedBox(height: 8),
-            // 大字：目前總功率 / 容量
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.end,
+            // 大字：目前總功率 / 容量（用 Wrap，手機上放不下時自動換行）
+            Wrap(
+              crossAxisAlignment: WrapCrossAlignment.end,
               children: [
                 Text(
                   formatKw(h.totalPowerKw),
