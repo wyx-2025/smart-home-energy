@@ -33,13 +33,14 @@ class _HoldDialogState extends ConsumerState<HoldDialog> {
   Future<void> _submit() async {
     if (!_formKey.currentState!.validate()) return;
     final api = ref.read(apiClientProvider);
-    final start = _start.text.trim();
+    // "8:00" 這種寫法也接受，送出前整理成 "08:00"
+    final start = normalizeHhmm(_start.text);
     final ok = await runApi(
       context,
       () => api.setHold(
         widget.room.id,
-        start: start.isEmpty ? null : start,
-        end: _end.text.trim(),
+        start: start,
+        end: normalizeHhmm(_end.text)!,
       ),
     );
     if (ok != null && mounted) Navigator.of(context).pop();

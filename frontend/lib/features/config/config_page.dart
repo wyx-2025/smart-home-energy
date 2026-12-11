@@ -5,6 +5,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/widgets/app_state_builder.dart';
 import 'devices_tab.dart';
+import 'household_tab.dart';
+import 'residents_tab.dart';
 import 'rooms_tab.dart';
 
 class ConfigPage extends StatelessWidget {
@@ -30,8 +32,8 @@ class ConfigPage extends StatelessWidget {
                 children: [
                   RoomsTab(state: state),
                   DevicesTab(state: state),
-                  const _ComingSoon('住戶與每日作息（第 8 步）'),
-                  const _ComingSoon('家庭容量與室外溫度曲線（第 8 步）'),
+                  ResidentsTab(state: state),
+                  HouseholdTab(household: state.household),
                 ],
               ),
             ),
@@ -40,14 +42,4 @@ class ConfigPage extends StatelessWidget {
       ),
     );
   }
-}
-
-/// 還沒做的分頁
-class _ComingSoon extends StatelessWidget {
-  const _ComingSoon(this.text);
-
-  final String text;
-
-  @override
-  Widget build(BuildContext context) => Center(child: Text('之後會加入：$text'));
 }

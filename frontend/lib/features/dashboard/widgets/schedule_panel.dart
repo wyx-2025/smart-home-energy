@@ -96,7 +96,7 @@ class _AddScheduleDialogState extends ConsumerState<AddScheduleDialog> {
       context,
       () => api.addSchedule(
         deviceId: _deviceId!,
-        at: _time.text.trim(),
+        at: normalizeHhmm(_time.text)!,
         level: _level,
       ),
     );
