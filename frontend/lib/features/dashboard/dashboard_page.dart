@@ -1,15 +1,19 @@
-/// 監看儀表板（提案 3 Live monitoring）。總覽、警告、房間、裝置、佇列與排程；第 6 步再加入通知與圖表。
+/// 監看儀表板（提案 3 Live monitoring）：總覽、警告、圖表、房間、裝置、佇列、排程、通知與決策紀錄。
 library;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/history.dart';
 import '../../core/models/models.dart';
 import '../../core/providers.dart';
 import '../../core/widgets/feedback.dart';
 import 'widgets/device_list.dart';
+import 'widgets/history_charts.dart';
 import 'widgets/hold_dialog.dart';
 import 'widgets/household_card.dart';
+import 'widgets/log_panel.dart';
+import 'widgets/notifications_panel.dart';
 import 'widgets/queue_panel.dart';
 import 'widgets/room_card.dart';
 import 'widgets/schedule_panel.dart';
@@ -63,6 +67,8 @@ class DashboardView extends ConsumerWidget {
         HouseholdCard(household: state.household),
         const SizedBox(height: 12),
         WarningsBar(warnings: state.warnings),
+        const SizedBox(height: 12),
+        HistoryCharts(history: ref.watch(historyProvider), rooms: state.rooms),
         const SizedBox(height: 24),
         Text('房間', style: textTheme.titleLarge),
         const SizedBox(height: 8),
@@ -95,14 +101,10 @@ class DashboardView extends ConsumerWidget {
         QueuePanel(queued: state.queuedDevices),
         const SizedBox(height: 16),
         SchedulePanel(state: state),
-        const SizedBox(height: 24),
-        const Card(
-          child: ListTile(
-            leading: Icon(Icons.construction),
-            title: Text('之後會加入'),
-            subtitle: Text('通知、決策紀錄與用電圖表（第 6 步）'),
-          ),
-        ),
+        const SizedBox(height: 16),
+        NotificationsPanel(notifications: state.notifications),
+        const SizedBox(height: 16),
+        const LogPanel(),
       ],
     );
   }
