@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/history.dart';
 import '../../core/models/models.dart';
 import '../../core/providers.dart';
+import '../../core/widgets/app_state_builder.dart';
 import '../../core/widgets/feedback.dart';
 import 'widgets/device_list.dart';
 import 'widgets/history_charts.dart';
@@ -19,24 +20,14 @@ import 'widgets/room_card.dart';
 import 'widgets/schedule_panel.dart';
 import 'widgets/warnings_bar.dart';
 
-class DashboardPage extends ConsumerWidget {
+class DashboardPage extends StatelessWidget {
   const DashboardPage({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    // AsyncValue 有三種情況：還在等第一筆資料、出錯、有資料
-    return switch (ref.watch(appStateProvider)) {
-      AsyncData(:final value) => DashboardView(state: value),
-      AsyncError(:final error) => _Message(
-        icon: Icons.error_outline,
-        text: '無法顯示後端狀態：$error',
-      ),
-      _ => const _Message(
-        icon: Icons.hourglass_empty,
-        text: '等待後端資料…\n請確認後端已啟動（uv run uvicorn app.main:app --reload）',
-        loading: true,
-      ),
-    };
+  Widget build(BuildContext context) {
+    return AppStateBuilder(
+      builder: (context, state) => DashboardView(state: state),
+    );
   }
 }
 
@@ -106,36 +97,6 @@ class DashboardView extends ConsumerWidget {
         const SizedBox(height: 16),
         const LogPanel(),
       ],
-    );
-  }
-}
-
-/// 置中的提示訊息（等待中或錯誤）。
-class _Message extends StatelessWidget {
-  const _Message({
-    required this.icon,
-    required this.text,
-    this.loading = false,
-  });
-
-  final IconData icon;
-  final String text;
-  final bool loading;
-
-  @override
-  Widget build(BuildContext context) {
-    return Center(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (loading)
-            const CircularProgressIndicator()
-          else
-            Icon(icon, size: 48),
-          const SizedBox(height: 16),
-          Text(text, textAlign: TextAlign.center),
-        ],
-      ),
     );
   }
 }
