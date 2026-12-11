@@ -4,6 +4,8 @@ library;
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'status_indicators.dart';
+
 /// 導覽列的一個項目：網址、圖示、文字。
 class NavItem {
   const NavItem(this.path, this.icon, this.label);
@@ -39,7 +41,13 @@ class AppShell extends StatelessWidget {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Smart Home Energy & Comfort'),
-        // 第 3 步會在右邊加上模擬時鐘與連線燈
+        // 右邊：模擬時鐘與連線燈
+        actions: const [
+          ClockDisplay(),
+          SizedBox(width: 24),
+          ConnectionLight(),
+          SizedBox(width: 16),
+        ],
       ),
       body: Row(
         children: [
