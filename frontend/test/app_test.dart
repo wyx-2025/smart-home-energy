@@ -18,10 +18,11 @@ Future<void> pumpApp(
   WidgetTester tester, {
   String location = Routes.dashboard,
   ConnectionStatus status = ConnectionStatus.connected,
+  Size size = const Size(1280, 800),
 }) async {
   final state = AppState.fromJson(loadFixture('state.json')! as Json);
   // 測試預設視窗很小，設成筆電大小，避免版面被擠壓
-  tester.view.physicalSize = const Size(1280, 800);
+  tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1.0;
   addTearDown(tester.view.reset);
   await tester.pumpWidget(
@@ -92,5 +93,24 @@ void main() {
       ),
     );
     expect(dot.color, Colors.red);
+  });
+
+  testWidgets('手機寬度：導覽列移到下方，三個畫面都不會溢出', (tester) async {
+    await pumpApp(tester, size: const Size(400, 800));
+    expect(find.byType(NavigationRail), findsNothing);
+    expect(find.byType(NavigationBar), findsOneWidget);
+    expect(find.text('Smart Home Energy & Comfort'), findsNothing);
+
+    Finder bottomItem(String label) => find.descendant(
+      of: find.byType(NavigationBar),
+      matching: find.text(label),
+    );
+    for (final label in ['設定', '模擬面板', '監看']) {
+      await tester.tap(bottomItem(label));
+      await tester.pumpAndSettle();
+      // 版面溢出時 Flutter 會丟出例外，這裡確認沒有
+      expect(tester.takeException(), isNull, reason: label);
+    }
+    expect(find.text('監看儀表板'), findsOneWidget);
   });
 }

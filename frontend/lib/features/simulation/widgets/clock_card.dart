@@ -40,7 +40,9 @@ class _ClockCardState extends ConsumerState<ClockCard> {
       icon: Icons.schedule,
       subtitle: '暫停時可以用「前進」一步一步觀察控制器的決策',
       children: [
-        Row(
+        // 用 Wrap，手機上放不下時狀態會換到下一行
+        Wrap(
+          crossAxisAlignment: WrapCrossAlignment.center,
           children: [
             Text(clock.text, style: Theme.of(context).textTheme.headlineSmall),
             const SizedBox(width: 12),

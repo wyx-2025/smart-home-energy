@@ -17,11 +17,35 @@ backend/     FastAPI 後端與模擬引擎（Python）
   tests/       pytest 測試
 frontend/    Flutter Web 前端（Dart）
   lib/
-    core/       共用設定與元件（後端位址、外框、導覽列）
+    core/       共用：資料模型、API / WebSocket、狀態、共用元件
     features/   三個主要畫面：監看、設定、模擬面板
   test/        flutter 測試
 docs/        規格文件與測試指南（之後加入）
 ```
+
+## 快速開始（一個網址看到整個系統）
+
+需求：Python 3.12 以上、[uv](https://docs.astral.sh/uv/getting-started/installation/)、Flutter 3.50 以上、Chrome。
+
+```bash
+# 1. 建置前端網頁（第一次、或前端程式改過時）
+cd frontend
+flutter pub get
+flutter build web --no-web-resources-cdn
+cd ..
+
+# 2. 啟動後端（會同時提供剛剛建置好的網頁）
+cd backend
+uv sync
+uv run alembic upgrade head
+uv run uvicorn app.main:app
+```
+
+打開 http://127.0.0.1:8000 就是前端畫面（監看 / 設定 / 模擬面板）；API 文件在 http://127.0.0.1:8000/docs。
+
+- `--no-web-resources-cdn`：把 Flutter 的繪圖引擎一起打包，沒有網路也能開。
+- 還沒建置前端時打開 http://127.0.0.1:8000，會看到一段提示文字，後端 API 照常可用。
+- 想給同一個區網的其他電腦看：`uv run uvicorn app.main:app --host 0.0.0.0`，再用 `http://<這台電腦的 IP>:8000` 打開。前端會自動連到提供網頁的那台後端。
 
 ## How to Run（後端）
 
@@ -54,9 +78,9 @@ API 分成四組（詳細參數見 /docs）：
 
 修改 `app/db/models.py` 後，用 `uv run alembic revision --autogenerate -m "說明"` 產生新的 migration。
 
-## How to Run（前端）
+## How to Run（前端，開發模式）
 
-需求：Flutter 3.50 以上、Chrome。先依上面步驟啟動後端，再開另一個終端機：
+修改前端時用這個方式，存檔後可以熱重載。需求：Flutter 3.50 以上、Chrome。先依上面步驟啟動後端，再開另一個終端機：
 
 ```bash
 cd frontend
