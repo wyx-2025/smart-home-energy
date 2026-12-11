@@ -3,7 +3,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:smart_home_frontend/core/models/models.dart';
 
-import 'fixture.dart';
+import '../fixture.dart';
 
 void main() {
   late AppState state;
