@@ -2,7 +2,7 @@
 name = "smart-home-energy-backend"
 version = "0.1.0"
 description = "Smart Home Energy & Comfort Automation — FastAPI 後端與模擬引擎"
-readme = "../README.md"
+readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
     "fastapi>=0.115",          # Web 框架：REST、WebSocket、自動產生 OpenAPI
