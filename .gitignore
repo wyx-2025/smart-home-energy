@@ -226,3 +226,6 @@ __marimo__/
 
 # 專案自訂：SQLite 資料庫檔（由程式自動建立）
 backend/data/*.db
+
+# 繳交用 ZIP（tools/make_submission_zip.py 產生）
+smart-home-energy.zip

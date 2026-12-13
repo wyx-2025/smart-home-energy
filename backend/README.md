@@ -253,7 +253,7 @@ backend/
 
 ## 6. 種子資料與測試情境
 
-- `app/scenarios/seed.json`：種子家庭（容量、室外曲線、4 個房間、10 台裝置、2 位住戶與作息）。內容與說明見最外層 [README 的 2.5](../README.md#25-種子家庭啟動與重置後的初始狀態)。
+- `app/scenarios/seed.json`：種子家庭（容量、室外曲線、4 個房間、10 台裝置、2 位住戶與作息）。內容與說明見最外層 [README 的 6.1](../README.md#61-seed-household)。
 - `app/scenarios/presets/*.json`：8 個測試情境。每個情境從種子出發，覆寫部分初始值，再依序執行 `setup` 指令（就像 TA 先在面板按好的按鈕）：
 
 ```jsonc
