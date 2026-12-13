@@ -129,6 +129,28 @@ def test_new_hold_replaces_old_and_cancel_ends_it(engine):
     assert occ(engine, "bedroom") is OccupancyState.VACATING
 
 
+def test_replacing_active_hold_with_future_hold_starts_grace(engine):
+    now = engine.state.minute
+    engine.set_hold("bedroom", end_minute=now + 240)
+    engine.set_hold("bedroom", end_minute=now + 780, start_minute=now + 720)
+    # 舊保留現在結束、新保留還沒開始：空房進入寬限，仍視為有人
+    assert occ(engine, "bedroom") is OccupancyState.VACATING
+    assert "bedroom" in effectively_occupied(engine.state)
+    engine.step(5)
+    assert occ(engine, "bedroom") is OccupancyState.VACANT
+    assert "bedroom" not in effectively_occupied(engine.state)
+    engine.step(715)  # 新保留開始
+    assert "bedroom" in effectively_occupied(engine.state)
+
+
+def test_replacing_active_hold_with_active_hold_needs_no_grace(engine):
+    now = engine.state.minute
+    engine.set_hold("bedroom", end_minute=now + 60)
+    engine.set_hold("bedroom", end_minute=now + 120)
+    assert occ(engine, "bedroom") is OccupancyState.VACANT  # 沒有多餘的寬限計時
+    assert "bedroom" in effectively_occupied(engine.state)
+
+
 def test_hold_end_must_be_after_start(engine):
     with pytest.raises(DomainError):
         engine.set_hold("bedroom", end_minute=engine.state.minute)

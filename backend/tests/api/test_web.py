@@ -1,4 +1,4 @@
-"""前端第 10 步：後端直接提供建置好的 Flutter 網頁。"""
+"""後端直接提供建置好的 Flutter 網頁。"""
 
 from pathlib import Path
 

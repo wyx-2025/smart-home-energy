@@ -142,7 +142,7 @@ The engine modules map to the proposal as follows: Clock and scheduler = engine.
 5. If the command changed configuration, the service writes it to SQLite.
 6. The service broadcasts the full new state to every WebSocket client; all open pages redraw from it.
 
-While the clock is running, a background loop executes speed ticks per real second under the same lock and broadcasts after each batch.
+While the clock is running, a background loop wakes every 0.1 s, runs the ticks that are due (real time elapsed × speed, with fractions carried to the next frame) under the same lock, and broadcasts once per batch. At speed 120 that is about 12 ticks and one broadcast per frame.
 
 ### 2.3 Desired and granted state
 
@@ -234,6 +234,13 @@ On every run, the load manager starts with no power granted. It then grants powe
 
 Within a step, devices are ordered by: (1) number of residents present in the room, descending; (2) distance between room temperature and target, descending; (3) device priority, descending; (4) device ID, ascending.
 
+**Reserve for idle comfort devices.** A comfort device that is enabled but Idle (its thermostat is off inside the hysteresis band, 3.5) will switch on again within minutes. If a deferrable or on-demand device started in that window, it would become committed and could hold the power for hours. So when steps 4, 5 and 7 start a new device, they keep power reserved for every enabled, Idle comfort device in an effectively occupied room whose standby level (3.5) is above zero:
+
+- steps 4 and 5 (new on-demand requests, run immediately) reserve the device's low level, because these steps may reduce occupied rooms to their minimum level;
+- step 7 (deferred devices) reserves the device's standby level, because deferred devices rank below occupied rooms.
+
+The reserved power is not granted to anyone; it only limits what new devices may start. A refusal message reports the available power after the reserve.
+
 As a consequence, the measures applied when demand exceeds capacity happen in the order the proposal lists (P3): comfort devices in unoccupied rooms lose power first, then deferrable devices are postponed, then comfort devices in occupied rooms are reduced to their minimum level; if the shortfall remains, the request is refused. Curtailed devices are restored automatically by the next reallocation once capacity is available or occupancy changes their priority.
 
 After each allocation the result is compared with the previous one. Every reduction of a comfort device is attributed to the triggering event and reported in one notification, for example "Climate control in Study lowered: power needed for Electric kettle."
@@ -263,7 +270,17 @@ For example, at an outdoor temperature of 35 °C, an AC throttled to low holds a
 Each enabled comfort device follows a thermostat with error e = T − T\* for cooling, and e = T\* − T for heating:
 
 - The device turns on when e ≥ 0.5, and turns off (status Idle) when e ≤ −0.5. Between these values it keeps its previous state.
-- While on, its desired level is low if e < 1, medium if 1 ≤ e < 2, and high if e ≥ 2.
+- While on, its desired level is the lowest level whose rate r covers the required rate q, or the highest level if none does:
+
+```math
+q = k\,(T_{out} - T) + \frac{\max(e, 0)}{\tau}\ \text{(cooling)},\qquad q = k\,(T - T_{out}) + \frac{\max(e, 0)}{\tau}\ \text{(heating)},\qquad \tau = 10\ \text{min}
+```
+
+The first term cancels the heat exchanged with the outdoors and the second closes the error within about τ minutes. Because the level accounts for the outdoor temperature, a room with enough capacity returns to its target and then cycles within the hysteresis band (24.5–25.5 °C for a 25 °C target) instead of settling above the target.
+
+- The **standby level** of an Idle device is the level that would hold the room at its target: the lowest level with r ≥ k (T_out − T\*) for cooling (k (T\* − T_out) for heating), or 0 when that value is ≤ 0. The allocation policy uses it to reserve power (3.3).
+
+For example, at an outdoor temperature of 31 °C the Study (k = 0.02, target 25 °C) needs 0.02 × 6 = 0.12 °C/min at its target, so the AC holds the target at medium (0.2 °C/min); low (0.1 °C/min) would not be enough.
 
 A room may contain at most one heater and one air conditioner. Target temperatures must be between 16 and 30 °C; k must be between 0 and 1.
 
@@ -301,7 +318,7 @@ Holds:
 
 - A hold has an optional start time (omitted = now) and a required end time, both HH:MM. Each time means its next occurrence, so a hold may cross midnight (22:00–06:00).
 - A hold whose end equals its start is rejected, because its length cannot be determined.
-- A room has at most one hold; a new hold replaces the existing one, and cancelling a hold ends it immediately.
+- A room has at most one hold; a new hold replaces the existing one, and cancelling a hold ends it immediately. Replacing an active hold ends it at that moment: if the new hold has not started yet and the room is empty, the room becomes Vacating.
 - When a hold ends on an empty room, the room becomes Vacating, with the grace timer starting at the hold's end.
 - Occupancy never turns a comfort device off directly. It only changes the device's position in the allocation order.
 
@@ -328,8 +345,10 @@ Notifications are one-time events. One is issued when:
 | A device faults | faulted | Study AC faulted: 1.40 kW released and redistributed. |
 | A device is repaired | repaired | Study AC repaired and turned off. |
 | A scheduled start is skipped | schedule\_skipped | Scheduled start of Electric kettle skipped: the device is faulted. |
-| An allocation reduces comfort devices | climate\_lowered | Climate control in Bedroom and Living room lowered: power needed for Washing machine. |
+| An allocation reduces comfort devices (see below) | climate\_lowered | Climate control in Bedroom and Living room lowered: power needed for Washing machine. |
 | The breaker trips (controller disabled) | breaker\_tripped (critical) | Main breaker tripped: demand 7.45 kW exceeded capacity 6.00 kW with the controller disabled. |
+
+A climate\_lowered notification is issued only when the reallocation was triggered by an event: a resident or evaluator command (a request, queue action, hold, move, fault, repair, capacity or configuration change) or a timer (routine move, scheduled start, hold start or end, vacancy expiry, run completion). When a tick changes nothing but temperatures, a resulting reduction is written to the decision log (action lower\_climate) without a notification, so that the same message does not repeat every few minutes.
 
 A notification names the affected devices or rooms and the triggering cause. All warnings, notifications and automated actions are written to the decision log with the simulated time, the action, the target, the cause and the values involved, for example: defer · washer · "Washing machine postponed: not enough capacity" · required\_kw 1.8, total\_kw 5.65, capacity\_kw 6.0.
 
@@ -422,7 +441,7 @@ Power figures are Σg / C in kW. Status names are those of 3.2; the dashboard sh
 - After step 2: Living room AC Running at high (2.0 kW), Bedroom AC Running at high (1.4 kW), Oven Running (2.0 kW). Washing machine and EV charger Deferred; queue = Washing machine, EV charger.
 - Total 5.65 / 6.00 kW: never above capacity. Warnings: High load (5.65 ≥ 5.4) and Load management active.
 - Decision log: “Washing machine postponed: not enough capacity” and “EV charger postponed: not enough capacity” with required\_kw, total\_kw and capacity\_kw.
-- After step 3 (18:30): the Oven has finished (Off); the Washing machine started from the queue (log “Washing machine started from queue”); EV charger still Deferred (head of queue does not fit). Rooms have cooled to about 26 °C, so the ACs run at lower levels; total 4.05 kW; High load cleared.
+- After step 3 (18:30): the Oven has finished (Off); the Washing machine started from the queue (log “Washing machine started from queue”); EV charger still Deferred (head of queue does not fit). Both rooms have cooled to about 25.1 °C, so both ACs run at medium (Living room 1.4 kW, Bedroom 1.0 kW); total 4.45 kW; High load cleared.
 
 #### T2 · Kettle near capacity — unoccupied rooms give way first
 
@@ -468,7 +487,7 @@ Power figures are Σg / C in kW. Status names are those of 3.2; the dashboard sh
 
 - After step 1: Living room Occupied; Study Vacating (still effectively occupied).
 - After step 2 (09:04): Study still Vacating.
-- After step 3 (09:05): Study Vacant. The Study AC is not switched off by the change of occupancy; with enough capacity it keeps running (at 09:05 it is at medium because the room has cooled to 26.9 °C).
+- After step 3 (09:05): Study Vacant. The Study AC is not switched off by the change of occupancy; with enough capacity it keeps running (at 09:05 the room is 26.9 °C and the AC is still at high, 1.4 kW).
 
 #### T5 · Bedroom priority hold
 
@@ -483,8 +502,8 @@ Power figures are Σg / C in kW. Status names are those of 3.2; the dashboard sh
 **Expected behavior:**
 
 - After step 1: Bedroom effectively occupied (hold active until Day 1 23:00). Bedroom AC gets low (0.6 kW, Throttled); Living room AC drops to medium (1.4 kW, Throttled), because occupied rooms first all get their low level. Notification: “Climate control in Living room lowered: power needed for Bedroom AC.”
-- After step 2: the hold ends; Bedroom AC Suspended again and Living room AC back at high; notification “Climate control in Bedroom lowered: power needed for Living room AC.”
-- After step 3: still Suspended. The Bedroom temperature rises (29.0 → 29.3 °C) while the Living room cools.
+- After step 2: the hold ends, but the empty Bedroom is Vacating (5-minute grace until 21:05), so it is still effectively occupied: Bedroom AC stays at low and Living room AC at medium.
+- After step 3 (21:05): the grace period expires and the Bedroom is Vacant. Bedroom AC Suspended, Living room AC back at high (2.0 kW); notification “Climate control in Bedroom lowered: power needed for Living room AC.” The Bedroom has cooled slightly during the hold and grace (29.0 → 28.8 °C) and now starts to warm; the Living room cools (29.0 → 28.3 °C).
 
 #### T6 · AC fault in an occupied room
 
@@ -549,7 +568,7 @@ Start each of these with “重置回種子家庭” (reset) unless a scenario i
 
 **Test actions:** switch on the Study AC; step 10 minutes three times.
 
-**Expected behavior:** at 08:00 the error is 28 − 25 = 3 °C, so the AC runs at high (1.4 kW). At 08:10 the Study is 26.2 °C and the AC is at medium (1.0 kW); at 08:20 it is 25.9 °C and at low (0.6 kW). The other rooms warm toward the outdoor temperature (28.0 → 29.0 °C by 08:30). The AC only becomes Idle when the Study reaches 24.5 °C or below.
+**Expected behavior:** at 08:00 the Study is 28 °C, 3 °C above target, so the AC runs at high (1.4 kW). At 08:10 the Study is 25.8 °C and the AC is at medium (1.0 kW): medium is the lowest level that outweighs the outdoor heat at the target (3.5). At 08:20 the Study is 24.8 °C, still at medium; it switches off (Idle) at 24.5 °C or below and is Idle at 08:30 (25.2 °C), then switches on again at 25.5 °C. From then on the Study stays between about 24.5 and 25.5 °C. The other rooms warm toward the outdoor temperature (28.0 → 29.0 °C by 08:30).
 
 #### T10 · Refused on-demand request
 
@@ -713,7 +732,7 @@ A green “已連線” (connected) light in the top-right corner means the page
 ### 5.6 Automated tests (optional)
 
 ```bash
-cd backend && uv run pytest        # 206 tests: engine, database, scenarios, API
+cd backend && uv run pytest        # 219 tests: engine, database, scenarios, API
 cd frontend && flutter test        # 119 tests: models, API client, every page
 ```
 
@@ -788,6 +807,10 @@ All state-changing endpoints return the full new state. Interactive documentatio
 | Scenario presets | Start from the seed state, clock paused | Loading a preset replaces only the running simulation; the stored configuration changes only on reset |
 | Seed values | Illustrative | Final values in 6.1 (outdoor profile 26–34 °C, rooms at 28 °C) |
 | Language | — | Notifications and the decision log are in English; the user interface and error messages are in Traditional Chinese |
+| Thermostat level | Low if e < 1, medium if 1 ≤ e < 2, high if e ≥ 2 | Lowest level whose rate covers the outdoor heat exchange plus the error (3.5). The proposal's rule left rooms up to 2 °C above target in hot weather and changed level every few minutes |
+| Reserve for idle comfort devices | — | New deferrable and on-demand starts keep power for Idle comfort devices in occupied rooms (3.3), so a long run cannot start during a thermostat's off phase and starve the room |
+| climate\_lowered notifications | Issued whenever an allocation reduces a comfort device | Issued only when the reallocation was triggered by an event; temperature-only reductions are logged (3.9) |
+| Replacing a hold | A new hold replaces the existing one | Replacing an active hold ends it, so an empty room passes through the grace period (3.7) |
 
 ### 6.4 Technology
 

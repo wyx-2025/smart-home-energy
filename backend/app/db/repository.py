@@ -3,7 +3,7 @@
 資料流：
 - 啟動：load_state() 讀出設定（空的就先寫入種子）→ build_state() 建出引擎狀態
 - 重置：reset_to_seed() 清空設定表、重新寫入 seed.json，再建出全新狀態
-- 修改設定：API（第 12 步）先改引擎，再呼叫 save_* / delete_* 把同一份變更寫回資料庫
+- 修改設定：API 先改引擎，再呼叫 save_* / delete_* 把同一份變更寫回資料庫
 """
 
 from __future__ import annotations

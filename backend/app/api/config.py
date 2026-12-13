@@ -20,14 +20,11 @@ router = APIRouter(prefix="/api", tags=["configuration"])
 
 @router.put("/household", response_model=StateOut)
 async def update_household(body: HouseholdIn, service: ServiceDep) -> StateOut:
-    """修改家庭容量與室外曲線，並保存。"""
-
-    def command(engine):
-        engine.set_outdoor_profile(body.outdoor_min_c, body.outdoor_max_c)
-        engine.set_capacity(body.capacity_kw)
-
+    """修改家庭容量與室外曲線，並保存。任何一項不合法就整個拒絕，狀態不變。"""
     return await apply(
-        service, command, lambda s, e: repository.save_household(s, e.state.household)
+        service,
+        lambda e: e.update_household(body.capacity_kw, body.outdoor_min_c, body.outdoor_max_c),
+        lambda s, e: repository.save_household(s, e.state.household),
     )
 
 

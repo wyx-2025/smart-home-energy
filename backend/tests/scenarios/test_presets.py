@@ -146,8 +146,17 @@ def test_5_bedroom_hold():
     assert status(engine, "ac_bedroom") is not DeviceStatus.SUSPENDED
     assert engine.state.devices["ac_bedroom"].granted_level == 1
     engine.cancel_hold("bedroom")
-    engine.step(5)  # 寬限結束
+    # 保留結束後臥室還在 5 分鐘寬限內，仍視為有人：冷氣維持低檔
+    assert room_occupancy(engine.state, "bedroom") is OccupancyState.VACATING
+    assert engine.state.devices["ac_bedroom"].granted_level == 1
+    engine.step(4)
+    assert engine.state.devices["ac_bedroom"].granted_level == 1
+    engine.step(1)  # 21:05 寬限結束
     assert status(engine, "ac_bedroom") is DeviceStatus.SUSPENDED
+    assert engine.state.devices["ac_living"].granted_level == 3
+    assert engine.state.notifications[-1].message == (
+        "Climate control in Bedroom lowered: power needed for Living room AC."
+    )
 
 
 # ---------------------------------------------------------------- 6 冷氣故障

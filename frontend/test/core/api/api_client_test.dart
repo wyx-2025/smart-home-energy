@@ -1,4 +1,4 @@
-// 前端第 3 步：ApiClient 送出正確的請求，並把錯誤轉成 ApiException。
+// ApiClient 送出正確的請求，並把錯誤轉成 ApiException。
 
 import 'dart:convert';
 

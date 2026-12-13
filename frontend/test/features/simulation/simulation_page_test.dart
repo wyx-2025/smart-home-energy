@@ -1,4 +1,4 @@
-// 前端第 9 步：模擬面板每個按鈕送出正確的請求。
+// 模擬面板每個按鈕送出正確的請求。
 
 import 'dart:convert';
 import 'dart:io';

@@ -11,6 +11,7 @@ from dataclasses import dataclass, field
 from app.engine.domain import Device, DeviceClass
 from app.engine.state import SimulationState
 from app.engine.status import is_committed
+from app.engine.thermostat import standby_level
 
 EPSILON = 1e-9  # 浮點數比較的容許誤差（例如 0.1 + 0.2 不會剛好等於 0.3）
 
@@ -44,10 +45,13 @@ class _Budget:
         """C − Σg。"""
         return self.capacity - self.used
 
-    def try_set(self, device: Device, level: int) -> bool:
-        """如果把裝置調到 level 放得下就調整並回傳 True，否則不變並回傳 False。"""
+    def try_set(self, device: Device, level: int, reserve: float = 0.0) -> bool:
+        """如果把裝置調到 level 放得下就調整並回傳 True，否則不變並回傳 False。
+
+        reserve：這次要保留給別的裝置、不能拿來用的電力（kW）。
+        """
         extra = device.power_at(level) - device.power_at(self.granted[device.id])
-        if extra > self.remaining + EPSILON:
+        if extra > self.remaining - reserve + EPSILON:
             return False
         self.granted[device.id] = level
         self.used += extra
@@ -86,6 +90,31 @@ def _active_comfort(
         and (d.room_id in occupied) == in_occupied
     ]
     return sorted(devices, key=lambda d: sort_key(state, d))
+
+
+def standby_reserves(state: SimulationState, occupied: set[str]) -> tuple[float, float]:
+    """有人房間裡「已開啟、但恆溫器暫時 Idle」的冷暖氣，要替它們保留多少電（規格 3.3）。
+
+    恆溫器在目標附近會開開關關；如果趁它關著的那一分鐘就啟動長時間的裝置，
+    裝置一旦 committed 就不會被削減，冷暖氣再開機時可能好幾個小時拿不到電。
+    回傳 (最低檔保留, 維持目標所需檔位的保留)：
+    - 新的 on-demand 與「立即執行」最多只能把有人房間壓到最低檔 → 只保留最低檔
+    - 佇列中的 deferrable 排在有人房間的冷暖氣之後 → 保留維持目標所需的檔位
+    """
+    minimum = full = 0.0
+    for d in state.devices.values():
+        if (
+            d.device_class is DeviceClass.COMFORT
+            and d.enabled
+            and not d.faulted
+            and d.desired_level == 0
+            and d.room_id in occupied
+        ):
+            level = standby_level(d, state.rooms[d.room_id], state.outdoor_temp_c)
+            if level > 0:
+                minimum += d.power_at(1)
+                full += d.power_at(level)
+    return minimum, full
 
 
 def _raise_one_level_per_pass(budget: _Budget, devices: list[Device]) -> None:
@@ -156,22 +185,23 @@ def allocate(state: SimulationState, occupied: set[str]) -> Allocation:
     occupied_comfort = _active_comfort(state, occupied, in_occupied=True)
     for d in occupied_comfort:
         budget.try_set(d, 1)
+    reserve_min, reserve_full = standby_reserves(state, occupied)
 
     # 步驟 4：新的 on-demand 請求，依請求順序：給滿或拒絕
     for d_id in state.pending_requests:
         d = state.devices[d_id]
         if d.faulted:
             continue
-        if budget.try_set(d, d.desired_level):
+        if budget.try_set(d, d.desired_level, reserve_min):
             result.started.append(d_id)
         else:
             result.refused.append(d_id)
-            result.available_at_refusal[d_id] = max(budget.remaining, 0.0)
+            result.available_at_refusal[d_id] = max(budget.remaining - reserve_min, 0.0)
 
     # 步驟 5：被下令「立即執行」的佇列裝置，依下令順序；放不下就繼續排隊
     for d_id in state.run_now_orders:
         d = state.devices[d_id]
-        if d_id in queued and not d.faulted and budget.try_set(d, d.desired_level):
+        if d_id in queued and not d.faulted and budget.try_set(d, d.desired_level, reserve_min):
             result.started.append(d_id)
 
     # 步驟 6：有人房間的舒適型裝置，逐檔往想要的檔位升
@@ -184,7 +214,7 @@ def allocate(state: SimulationState, occupied: set[str]) -> Allocation:
         d = state.devices[d_id]
         if d.faulted:
             continue
-        if not budget.try_set(d, d.desired_level):
+        if not budget.try_set(d, d.desired_level, reserve_full):
             break
         result.started.append(d_id)
 

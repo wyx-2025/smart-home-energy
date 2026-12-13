@@ -81,8 +81,14 @@ def report_allocation(
     before: Snapshot,
     result: Allocation,
     cause: str,
+    *,
+    notify_climate: bool = True,
 ) -> None:
-    """比較分配前後，記錄延後、從佇列啟動、拒絕、冷暖氣降檔等自動動作。"""
+    """比較分配前後，記錄延後、從佇列啟動、拒絕、冷暖氣降檔等自動動作。
+
+    notify_climate=False：這次分配只是因為溫度隨時間變化（沒有任何事件），
+    冷暖氣降檔只寫進決策紀錄、不發通知，避免同一則通知每隔幾分鐘重複出現（規格 3.9）。
+    """
     capacity = state.household.capacity_kw
 
     for d_id in result.refused:
@@ -137,7 +143,8 @@ def report_allocation(
             to_level=d.granted_level,
             room_temp_c=round(state.rooms[d.room_id].current_temp_c, 2),
         )
-    recorder.notify(NotificationKind.CLIMATE_LOWERED, message, [d.id for d in lowered])
+    if notify_climate:
+        recorder.notify(NotificationKind.CLIMATE_LOWERED, message, [d.id for d in lowered])
 
 
 def update_warnings(state: SimulationState, recorder: EventRecorder, result: Allocation) -> None:

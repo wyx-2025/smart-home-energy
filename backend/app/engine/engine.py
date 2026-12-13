@@ -41,7 +41,7 @@ TimerHandler = Callable[[Timer], None]
 
 @dataclass
 class ClockSettings:
-    """時鐘的執行設定。真正的「每秒跑幾個 tick」由服務層的時鐘執行器負責（第 12 步）。"""
+    """時鐘的執行設定。真正的「每秒跑幾個 tick」由服務層的時鐘執行器負責。"""
 
     paused: bool = True  # 預設暫停，讓 TA 可以逐步執行
     speed: float = 1.0  # 每秒真實時間要跑幾個模擬分鐘
@@ -68,7 +68,7 @@ class Engine:
         self.scheduler = Scheduler()
         self.last_allocation: Allocation | None = None
         self.events = EventRecorder(state)
-        # 每種計時器由哪個函式處理；之後的步驟會在這裡註冊更多處理函式
+        # 每種計時器由哪個函式處理
         self.handlers: dict[TimerKind, TimerHandler] = {
             TimerKind.ROUTINE_MOVE: self._on_routine_move,
             TimerKind.RUN_COMPLETE: self._on_run_complete,
@@ -104,7 +104,10 @@ class Engine:
         # 5. 重新計算恆溫器需求
         self._update_thermostats()
         # 6. 執行負載管理器（7. 更新警告也在 reallocate() 最後完成）
-        self.reallocate(cause=self._describe_timers(fired), before=before)
+        # 沒有計時器觸發 = 只是溫度變化：冷暖氣降檔只記錄、不通知（規格 3.9）
+        self.reallocate(
+            cause=self._describe_timers(fired), before=before, notify_climate=bool(fired)
+        )
         return fired
 
     def step(self, ticks: int = 1) -> list[Timer]:
@@ -133,7 +136,9 @@ class Engine:
         """每台舒適型裝置依所在房間的室溫更新 desired_level。"""
         for device in self.state.devices.values():
             if device.device_class is DeviceClass.COMFORT:
-                update_thermostat(device, self.state.rooms[device.room_id])
+                update_thermostat(
+                    device, self.state.rooms[device.room_id], self.state.outdoor_temp_c
+                )
 
     def set_outdoor_manual(self, temp_c: float) -> None:
         """模擬面板：釘選室外溫度，直到恢復曲線模式（提案 6.6）。"""
@@ -156,12 +161,17 @@ class Engine:
         return effectively_occupied(self.state)
 
     def reallocate(
-        self, cause: str = "conditions changed", before: Snapshot | None = None
+        self,
+        cause: str = "conditions changed",
+        before: Snapshot | None = None,
+        *,
+        notify_climate: bool = True,
     ) -> Allocation:
         """重新分配電力並套用結果。
 
         cause：觸發這次分配的原因，用在通知與決策紀錄裡（例如「Sam moved to Study」）。
         before：比較用的「變動前」快照；沒給就用現在的狀態。
+        notify_climate：冷暖氣被降檔時是否發通知（只因溫度變化而重新分配時為 False）。
         """
         state = self.state
         before = before or Snapshot.take(state)
@@ -183,7 +193,9 @@ class Engine:
         for d_id in result.started:
             self._start_run(d_id)
         if state.household.controller_enabled:
-            report_allocation(state, self.events, before, result, cause)
+            report_allocation(
+                state, self.events, before, result, cause, notify_climate=notify_climate
+            )
         for d_id in result.refused:
             # 被拒絕是「事件」不是狀態：裝置回到 Off（提案 6.2）
             state.devices[d_id].desired_level = 0
@@ -277,7 +289,7 @@ class Engine:
         if device.device_class is DeviceClass.COMFORT:
             # 舒適型只有「開 / 關恆溫器控制」；實際想要幾檔由恆溫器依室溫決定
             device.enabled = level > 0
-            update_thermostat(device, self.state.rooms[device.room_id])
+            update_thermostat(device, self.state.rooms[device.room_id], self.state.outdoor_temp_c)
         elif level == 0:
             self._stop_timed(device_id)
         elif device.desired_level > 0:
@@ -388,10 +400,20 @@ class Engine:
 
     def set_capacity(self, capacity_kw: float) -> None:
         """調整家庭總容量（提案 6.9：容量 ≤ 0 要拒絕）。"""
-        if capacity_kw <= 0:
-            raise DomainError("家庭容量必須大於 0 kW")
+        self._check_capacity(capacity_kw)
         self.state.household.capacity_kw = capacity_kw
         self.reallocate(cause=f"capacity changed to {capacity_kw:.2f} kW")
+
+    @staticmethod
+    def _check_capacity(capacity_kw: float) -> None:
+        if capacity_kw <= 0:
+            raise DomainError("家庭容量必須大於 0 kW")
+
+    def update_household(self, capacity_kw: float, min_c: float, max_c: float) -> None:
+        """設定頁：一次修改容量與室外曲線。任何一項不合法就整個拒絕，狀態完全不變。"""
+        self._check_capacity(capacity_kw)  # 先檢查，避免曲線已改、容量才被拒絕
+        self.set_outdoor_profile(min_c, max_c)  # 不合法時會自己還原並拋出錯誤
+        self.set_capacity(capacity_kw)
 
     def set_controller_enabled(self, enabled: bool) -> None:
         """開關控制器（提案 6.10）。關閉時所有請求無條件批准，超載就跳脫總開關。"""
@@ -472,7 +494,9 @@ class Engine:
             raise NotFoundError(f"找不到房間 {room_id}")
         hold = PriorityHold(room_id=room_id, end_minute=end_minute, start_minute=start_minute)
         hold.validate(self.state.minute)
-        self._clear_hold_timers(room_id)
+        if room_id in self.state.holds:
+            # 被取代的保留視為「現在結束」：新保留還沒生效、房間又沒人時要進入寬限（提案 6.7）
+            self._end_hold(room_id, start_grace=not hold.is_active(self.state.minute))
         self.state.holds[room_id] = hold
         if start_minute is not None and start_minute > self.state.minute:
             self.scheduler.add(start_minute, TimerKind.HOLD_START, room_id)
@@ -490,12 +514,15 @@ class Engine:
         self.scheduler.cancel(TimerKind.HOLD_START, room_id)
         self.scheduler.cancel(TimerKind.HOLD_END, room_id)
 
-    def _end_hold(self, room_id: str) -> None:
-        """結束保留；房間如果沒人，就從現在開始 5 分鐘寬限。"""
+    def _end_hold(self, room_id: str, *, start_grace: bool = True) -> None:
+        """結束保留；房間如果沒人，就從現在開始 5 分鐘寬限。
+
+        start_grace=False：保留被一個「立即生效」的新保留取代，房間持續視為有人，不需要寬限。
+        """
         hold = self.state.holds.pop(room_id)
         self._clear_hold_timers(room_id)
         was_active = hold.start_minute is None or hold.start_minute <= self.state.minute
-        if was_active and not self.state.residents_in_room(room_id):
+        if start_grace and was_active and not self.state.residents_in_room(room_id):
             self._start_vacancy_grace(room_id)
 
     # ---------------------------------------------------------- 排程啟動

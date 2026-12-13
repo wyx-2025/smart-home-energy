@@ -1,4 +1,4 @@
-// 前端第 1 步：App 能啟動、導覽列可以切換三個畫面。
+// App 能啟動、導覽列可以切換三個畫面。
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';

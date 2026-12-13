@@ -1,4 +1,4 @@
-"""第 12 步：執行中修改設定（提案 3、6.9 Configuration changes at runtime）。"""
+"""執行中修改設定（提案 3、6.9 Configuration changes at runtime）。"""
 
 from __future__ import annotations
 
@@ -182,6 +182,30 @@ def test_set_routine_reschedules_moves(engine: Engine) -> None:
 def test_set_routine_rejects_unknown_room(engine: Engine) -> None:
     with pytest.raises(NotFoundError):
         engine.set_routine("sam", [RoutineEntry("sam", 600, "attic")])
+
+
+def test_update_household_rejects_invalid_capacity_without_changing_profile(engine: Engine) -> None:
+    with pytest.raises(DomainError):
+        engine.update_household(0.0, 10.0, 12.0)
+    household = engine.state.household
+    assert (household.capacity_kw, household.outdoor_min_c, household.outdoor_max_c) == (
+        6.0,
+        26.0,
+        34.0,
+    )
+
+
+def test_update_household_rejects_invalid_profile_without_changing_capacity(
+    engine: Engine,
+) -> None:
+    with pytest.raises(DomainError):
+        engine.update_household(7.0, 36.0, 30.0)
+    household = engine.state.household
+    assert (household.capacity_kw, household.outdoor_min_c, household.outdoor_max_c) == (
+        6.0,
+        26.0,
+        34.0,
+    )
 
 
 def test_outdoor_profile_validation(engine: Engine) -> None:

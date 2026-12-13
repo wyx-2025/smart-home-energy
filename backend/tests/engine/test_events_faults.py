@@ -59,6 +59,35 @@ def test_climate_lowered_names_rooms_and_cause(engine):
     assert "lower_climate" in actions(engine)
 
 
+def _study_squeezes_bedroom(engine: Engine) -> None:
+    """書房冷氣中檔、臥室冷氣（空房）拿剩下的電；室外突然變熱後書房需要高檔。"""
+    engine.state.rooms["study"].current_temp_c = 25.6
+    engine.set_capacity(0.25 + 0.6 + 1.4)
+    engine.request_level("ac_study", 1)
+    engine.request_level("ac_bedroom", 1)
+    engine.set_outdoor_manual(50.0)
+
+
+def test_temperature_only_tick_logs_climate_lowering_without_notifying(engine):
+    """問題 2 的回歸測試：沒有任何事件、只是溫度變化時不發通知，只寫決策紀錄。"""
+    _study_squeezes_bedroom(engine)
+    notes_before = len(engine.state.notifications)
+    fired = engine.tick()
+    assert fired == []  # 這個 tick 沒有任何計時器
+    assert engine.state.devices["ac_bedroom"].granted_level == 1  # 被降檔
+    assert len(engine.state.notifications) == notes_before
+    lowered = [e for e in engine.state.log if e.action == "lower_climate"]
+    assert lowered[-1].target == "ac_bedroom"
+    assert lowered[-1].minute == engine.state.minute
+
+
+def test_event_triggered_climate_lowering_still_notifies(engine):
+    _study_squeezes_bedroom(engine)  # 書房中檔 1.0 kW、臥室中檔 1.0 kW
+    engine.set_capacity(0.25 + 1.0 + 0.6)  # 事件：模擬面板降低容量 → 臥室降到低檔
+    assert engine.state.devices["ac_bedroom"].granted_level == 1
+    assert kinds(engine)[-1] is NotificationKind.CLIMATE_LOWERED
+
+
 def test_deferred_request_is_logged(engine):
     engine.set_capacity(2.0)
     engine.request_level("washer", 1)

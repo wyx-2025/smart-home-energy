@@ -1,4 +1,4 @@
-// 前端第 2 步：REST 回傳結果、決策紀錄、情境清單與 enum 的解析。
+// REST 回傳結果、決策紀錄、情境清單與 enum 的解析。
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:smart_home_frontend/core/models/models.dart';

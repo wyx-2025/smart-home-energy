@@ -1,4 +1,4 @@
-// 前端第 4 步：儀表板在真實狀態樣本下顯示正確的內容。
+// 儀表板在真實狀態樣本下顯示正確的內容。
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';

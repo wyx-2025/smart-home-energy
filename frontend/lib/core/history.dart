@@ -1,4 +1,4 @@
-/// 圖表用的歷史資料：後端不存歷史，前端每收到一個狀態就記一筆（前端計畫「用電圖表的歷史資料」）。
+/// 圖表用的歷史資料：後端不存歷史，前端每收到一個狀態就記一筆。
 library;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';

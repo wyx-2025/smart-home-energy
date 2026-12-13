@@ -2,7 +2,7 @@
 
 負責四件事：
 1. 並行控制：HTTP 請求、時鐘執行器可能同時想改引擎，用 asyncio.Lock 一次只讓一個進來
-2. 時鐘執行器：沒有暫停時，依速度在背景定時呼叫 engine.tick()
+2. 時鐘執行器：沒有暫停時，每 0.1 秒依速度執行該跑的 tick，整批跑完廣播一次
 3. 廣播：每次狀態改變後，把 StateOut 推給所有 WebSocket 連線（tick 第 7 步）
 4. 資料庫同步：設定變更寫回 SQLite；重置時回到種子
 """
@@ -26,7 +26,8 @@ from app.schemas.state import state_out
 
 T = TypeVar("T")
 
-IDLE_POLL_SECONDS = 0.1  # 暫停時，時鐘執行器多久檢查一次是否恢復
+FRAME_SECONDS = 0.1  # 時鐘執行器每隔多久醒來一次：執行這段時間該跑的 tick，然後廣播一次
+MAX_TICKS_PER_FRAME = 120  # 伺服器卡住後醒來時，最多補跑這麼多 tick，避免一次跳太多
 
 
 class SimulationService:
@@ -109,19 +110,33 @@ class SimulationService:
     # ------------------------------------------------------------ 時鐘執行器
 
     async def _run_clock(self) -> None:
-        """背景迴圈：沒暫停時每 1/speed 秒跑一個 tick 並廣播。"""
+        """背景迴圈：每 FRAME_SECONDS 秒依「經過的真實時間 × 速度」執行該跑的 tick，整批只廣播一次。
+
+        依真實經過時間計算，所以處理與廣播花的時間不會讓時鐘越跑越慢；
+        不足一個 tick 的部分（例如速度 0.5）累積到下一個 frame。
+        """
+        loop = asyncio.get_running_loop()
+        last = loop.time()
+        carry = 0.0  # 累積中、還不到一個 tick 的模擬分鐘
+        seen: Engine | None = None  # 上一個 frame 的引擎；重置或載入情境後歸零重算
         while True:
+            await asyncio.sleep(FRAME_SECONDS)
+            now = loop.time()
+            elapsed, last = now - last, now
             engine = self.engine
-            if engine is None or engine.clock.paused:
-                await asyncio.sleep(IDLE_POLL_SECONDS)
+            if engine is None or engine.clock.paused or engine is not seen:
+                seen, carry = engine, 0.0
                 continue
-            await asyncio.sleep(1 / engine.clock.speed)
+            carry += elapsed * engine.clock.speed
+            ticks = int(carry)
+            if ticks == 0:
+                continue
+            carry = carry - ticks if ticks <= MAX_TICKS_PER_FRAME else 0.0
             async with self.lock:
-                # 睡覺期間可能被暫停或重置，醒來後再確認一次
-                if self.engine is engine and not engine.clock.paused:
-                    engine.tick()
-                else:
+                # 等待期間可能被暫停、重置或載入情境，拿到鎖後再確認一次
+                if self.engine is not engine or engine.clock.paused:
                     continue
+                engine.step(min(ticks, MAX_TICKS_PER_FRAME))
             await self.broadcast()
 
     # ------------------------------------------------------------ WebSocket 廣播

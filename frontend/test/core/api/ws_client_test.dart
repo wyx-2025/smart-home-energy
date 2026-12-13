@@ -1,4 +1,4 @@
-// 前端第 3 步：WsClient 用真的本機 WebSocket 伺服器測試收狀態與自動重連。
+// WsClient 用真的本機 WebSocket 伺服器測試收狀態與自動重連。
 
 import 'dart:io';
 

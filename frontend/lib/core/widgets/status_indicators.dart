@@ -1,4 +1,4 @@
-/// 標題列右側的模擬時鐘與連線燈（前端計畫第 3 步）。
+/// 標題列右側的模擬時鐘與連線燈。
 library;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';

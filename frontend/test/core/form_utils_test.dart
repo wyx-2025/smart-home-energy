@@ -1,4 +1,4 @@
-// 前端第 7 步：表單小工具。
+// 表單小工具。
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:smart_home_frontend/core/form_utils.dart';

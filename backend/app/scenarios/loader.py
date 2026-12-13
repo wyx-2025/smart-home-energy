@@ -1,6 +1,6 @@
 """把 JSON 種子資料轉成 SimulationState（提案 5.1 scenario loader）。
 
-情境預設（第 10 步）會在種子狀態上再套用修改，所以這裡只負責「種子 → 狀態」。
+情境預設（presets.py）會在種子狀態上再套用修改，所以這裡只負責「種子 → 狀態」。
 """
 
 from __future__ import annotations

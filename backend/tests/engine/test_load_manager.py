@@ -23,7 +23,7 @@ def status(engine: Engine, device_id: str) -> DeviceStatus:
 
 
 def put_everyone_in(engine: Engine, *rooms: str) -> None:
-    """把兩位住戶放進指定房間（手動移動在第 8 步才有正式指令）。"""
+    """把兩位住戶放進指定房間（直接設定位置，不經過 move_resident）。"""
     for resident, room in zip(engine.state.residents.values(), rooms, strict=False):
         resident.location = room
     engine.reallocate()
@@ -198,3 +198,34 @@ def test_total_never_exceeds_capacity_in_a_busy_evening(engine):
         assert engine.state.total_granted_kw() <= 6.0 + 1e-9
     engine.step(120)
     assert engine.state.total_granted_kw() <= 6.0 + 1e-9
+
+
+# ---------------------------------------------------------------- 替 Idle 冷暖氣保留電力（3.3）
+
+
+def test_deferred_devices_do_not_start_while_occupied_acs_idle_in_heatwave():
+    """恆溫器在目標附近會短暫關機；佇列裝置不能趁那一分鐘啟動、之後一直占住電。"""
+    from app.scenarios.presets import load_scenario
+
+    engine = load_scenario("3_heatwave_washer")  # EV、洗衣機排隊；三台冷氣高檔
+    temps = []
+    for _ in range(240):
+        engine.tick()
+        temps.extend(r.current_temp_c for r in engine.state.rooms.values() if r.id != "kitchen")
+    assert engine.state.deferred_queue == ["ev_charger", "washer"]
+    assert max(temps[-120:]) <= 25.8  # 冷氣能維持目標（遲滯上限 25.5 加上一分鐘的升溫）
+
+
+def test_on_demand_keeps_minimum_for_idle_ac_in_occupied_room():
+    from app.engine.engine import Engine
+    from app.scenarios.loader import load_seed
+
+    engine = Engine(load_seed())  # 08:00、室外 30 °C、Sam 在書房
+    engine.set_capacity(2.0)
+    engine.state.rooms["study"].current_temp_c = 25.0
+    engine.request_level("ac_study", 1)  # 在遲滯區間內 → Idle
+    assert engine.state.devices["ac_study"].desired_level == 0
+    # 書房冷氣 Idle 但隨時會再開機：保留最低檔 0.6 kW → 只剩 2.0 − 0.25 − 0.6 = 1.15 kW
+    result = engine.request_level("kettle", 1)  # 1.8 kW
+    assert result.refused
+    assert "only 1.15 kW available" in engine.state.notifications[-1].message

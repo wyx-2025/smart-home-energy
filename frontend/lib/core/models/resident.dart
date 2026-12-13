@@ -18,7 +18,7 @@ class RoutineEntry {
     location: json['location'] as String?,
   );
 
-  /// 轉回 JSON，第 8 步送出作息表時用
+  /// 轉回 JSON，送出作息表時用
   Json toJson() => {'time': time, 'location': location};
 }
 

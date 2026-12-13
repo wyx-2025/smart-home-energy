@@ -1,4 +1,4 @@
-// 前端第 6 步：圖表歷史的累積規則。
+// 圖表歷史的累積規則。
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';

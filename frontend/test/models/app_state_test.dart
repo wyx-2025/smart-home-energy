@@ -1,4 +1,4 @@
-// 前端第 2 步：用後端真實的 StateOut 樣本測試 fromJson。
+// 用後端真實的 StateOut 樣本測試 fromJson。
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:smart_home_frontend/core/models/models.dart';

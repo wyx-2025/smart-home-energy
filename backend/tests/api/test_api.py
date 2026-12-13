@@ -1,4 +1,4 @@
-"""第 12 步：REST API 與 WebSocket（提案 5.1）。"""
+"""REST API 與 WebSocket（提案 5.1）。"""
 
 from __future__ import annotations
 
@@ -94,6 +94,17 @@ def test_put_device_create_and_edit(client: TestClient) -> None:
     body["priority"] = 5
     state = client.put("/api/devices/heater_study", json=body).json()
     assert device(state, "heater_study")["priority"] == 5
+
+
+def test_rejected_household_update_changes_nothing(client: TestClient) -> None:
+    # 容量不合法時，同一個請求裡的室外曲線也不能被套用（規格 3.11）
+    response = client.put(
+        "/api/household", json={"capacity_kw": 0, "outdoor_min_c": 10, "outdoor_max_c": 12}
+    )
+    assert response.status_code == 400
+    household = client.get("/api/state").json()["household"]
+    assert household["capacity_kw"] == 6.0
+    assert (household["outdoor_min_c"], household["outdoor_max_c"]) == (26.0, 34.0)
 
 
 def test_invalid_inputs_are_rejected(client: TestClient) -> None:
@@ -238,6 +249,33 @@ def test_clock_runner_advances_time(client: TestClient) -> None:
     assert minute > 480
     time.sleep(0.1)
     assert client.get("/api/state").json()["clock"]["minute"] == minute  # 暫停後不再前進
+
+
+def test_clock_runner_batches_ticks_and_keeps_speed(client: TestClient) -> None:
+    """問題 5 的回歸測試：每 0.1 秒一批 tick、整批只廣播一次，而且速度接近設定值。"""
+
+    class CountingClient:
+        def __init__(self) -> None:
+            self.messages = 0
+
+        async def send_text(self, message: str) -> None:
+            self.messages += 1
+
+    service = client.app.state.service
+    counter = CountingClient()
+    service.clients.add(counter)
+    try:
+        client.put("/api/sim/speed", json={"speed": 120})
+        sent_before_resume = counter.messages
+        client.post("/api/sim/resume")
+        time.sleep(1.0)
+        minute = client.post("/api/sim/pause").json()["clock"]["minute"]
+    finally:
+        service.clients.discard(counter)
+    advanced = minute - 480
+    broadcasts = counter.messages - sent_before_resume - 2  # 扣掉 resume、pause 兩次回應的廣播
+    assert 90 <= advanced <= 130  # 約 120 個模擬分鐘
+    assert broadcasts <= 15  # 每 0.1 秒最多一次，不是每個 tick 一次
 
 
 # ---------------------------------------------------------------- WebSocket

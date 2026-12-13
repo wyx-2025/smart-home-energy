@@ -1,4 +1,4 @@
-/// Riverpod providers：整個 App 共用的資料來源（前端計畫「架構」一節）。
+/// Riverpod providers：整個 App 共用的資料來源。
 ///
 /// 畫面用 `ref.watch(appStateProvider)` 讀狀態，資料一變就自動重畫。
 library;

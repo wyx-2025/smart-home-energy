@@ -1,4 +1,4 @@
-// 前端第 4 步：時間與數字格式。
+// 時間與數字格式。
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:smart_home_frontend/core/format.dart';
