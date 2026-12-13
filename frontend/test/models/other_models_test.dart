@@ -15,6 +15,7 @@ void main() {
     expect(r.grantedLevel, 1);
     expect(r.queued, isFalse);
     expect(r.refused, isFalse);
+    expect(r.breakerTripped, isFalse);
   });
 
   test('RunNowResult', () {

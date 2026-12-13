@@ -39,7 +39,13 @@ class DeviceTile extends ConsumerWidget {
       () => api.requestLevel(device.id, level),
     );
     if (result == null || !context.mounted) return;
-    if (result.refused) {
+    if (result.breakerTripped) {
+      showMessage(
+        context,
+        '${device.name} 讓用電超過容量，總開關跳脫、全屋斷電；請到模擬面板重設',
+        error: true,
+      );
+    } else if (result.refused) {
       showMessage(context, '${device.name} 被拒絕：容量不足', error: true);
     } else if (result.queued) {
       showMessage(context, '${device.name} 容量不足，已加入延後佇列');

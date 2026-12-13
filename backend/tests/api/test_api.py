@@ -131,6 +131,7 @@ def test_request_queue_and_run_now(client: TestClient) -> None:
         "granted_level": 1,
         "queued": False,
         "refused": False,
+        "breaker_tripped": False,
     }
     result = client.post("/api/devices/dishwasher/level", json={"level": 1}).json()
     assert result["queued"] is True

@@ -145,6 +145,20 @@ def test_scheduled_start_of_faulted_device_is_skipped(engine):
     engine.step(5)
     assert NotificationKind.SCHEDULE_SKIPPED in kinds(engine)
     assert status(engine, "washer") is DeviceStatus.FAULTED
+    # 通知全部用英文，原因不會混進中文的錯誤訊息
+    message = engine.state.notifications[-1].message
+    assert message == "Scheduled start of Washing machine skipped: the device is faulted."
+
+
+def test_scheduled_start_while_breaker_tripped_is_skipped(engine):
+    engine.set_controller_enabled(False)
+    engine.add_schedule("washer", engine.state.minute + 5)
+    engine.request_level("ev_charger", 1)
+    engine.request_level("oven", 1)
+    engine.request_level("kettle", 1)  # 跳脫
+    engine.step(5)
+    message = engine.state.notifications[-1].message
+    assert message == "Scheduled start of Washing machine skipped: the main breaker is tripped."
 
 
 # ---------------------------------------------------------------- 控制器關閉模式

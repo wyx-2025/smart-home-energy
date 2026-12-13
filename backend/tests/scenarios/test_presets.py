@@ -186,9 +186,23 @@ def test_7_capacity_drop_interrupts_ev():
 
 def test_8_same_evening_without_controller_trips_breaker():
     engine = load_scenario("8_evening_no_controller")
-    evening_actions(engine)
+    engine.move_resident("alex", "living")
+    engine.move_resident("sam", "bedroom")
+    for device_id in ("ac_living", "ac_bedroom", "oven"):
+        assert engine.request_level(device_id, 1).accepted  # 控制器關閉：無條件批准
+    result = engine.request_level("washer", 1)  # 0.25 + 2.0 + 1.4 + 2.0 + 1.8 = 7.45 > 6.0
+    assert result.breaker_tripped and not result.queued and not result.accepted
     assert engine.state.household.breaker_tripped
     assert engine.state.total_granted_kw() == 0
     assert last_kind(engine) is NotificationKind.BREAKER_TRIPPED
+    # 跳脫後全屋斷電：非基本負載回到 Off、佇列清空、不會出現「負載管理中」
+    assert engine.state.deferred_queue == []
+    assert all(
+        status(engine, d) is DeviceStatus.OFF for d in ("ac_living", "ac_bedroom", "oven", "washer")
+    )
+    assert engine.state.active_warnings == {}
+    # 跳脫期間的請求一律拒絕，提示先重設
+    with pytest.raises(DomainError, match="總開關已跳脫"):
+        engine.request_level("ev_charger", 1)
     engine.reset_breaker()
     assert engine.state.total_granted_kw() == pytest.approx(0.25)

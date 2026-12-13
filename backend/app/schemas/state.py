@@ -158,6 +158,7 @@ class RequestResultOut(BaseModel):
     granted_level: int
     queued: bool
     refused: bool
+    breaker_tripped: bool  # 這個請求讓總開關跳脫（控制器關閉模式）
 
 
 class RunNowOut(BaseModel):

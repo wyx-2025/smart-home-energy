@@ -3,5 +3,6 @@
   "accepted": true,
   "granted_level": 1,
   "queued": false,
-  "refused": false
+  "refused": false,
+  "breaker_tripped": false
 }
