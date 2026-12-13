@@ -11,6 +11,7 @@ class RequestResult {
     required this.grantedLevel,
     required this.queued,
     required this.refused,
+    this.breakerTripped = false,
   });
 
   final String deviceId;
@@ -25,12 +26,16 @@ class RequestResult {
   /// 即時型容量不足 → 被拒絕，畫面要提示使用者
   final bool refused;
 
+  /// 控制器關閉時，這個請求讓用電超過容量、總開關跳脫（提案 6.10）
+  final bool breakerTripped;
+
   factory RequestResult.fromJson(Json json) => RequestResult(
     deviceId: json['device_id'] as String,
     accepted: json['accepted'] as bool,
     grantedLevel: json['granted_level'] as int,
     queued: json['queued'] as bool,
     refused: json['refused'] as bool,
+    breakerTripped: json['breaker_tripped'] as bool? ?? false,
   );
 }
 

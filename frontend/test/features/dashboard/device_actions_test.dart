@@ -117,6 +117,29 @@ void main() {
       expect(find.text('Electric kettle 被拒絕：容量不足'), findsOneWidget);
     });
 
+    testWidgets('控制器關閉時造成跳脫：顯示總開關跳脫，而不是「已加入佇列」', (tester) async {
+      await pumpDashboard(tester);
+      backend.respond = (_) => jsonResponse({
+        'device_id': 'kettle',
+        'accepted': false,
+        'granted_level': 0,
+        'queued': false,
+        'refused': false,
+        'breaker_tripped': true,
+      });
+      await tapAndSettle(
+        tester,
+        find.descendant(
+          of: tileOf('Electric kettle'),
+          matching: find.byType(Switch),
+        ),
+      );
+      expect(
+        find.text('Electric kettle 讓用電超過容量，總開關跳脫、全屋斷電；請到模擬面板重設'),
+        findsOneWidget,
+      );
+    });
+
     testWidgets('關掉冷氣：送出 level 0', (tester) async {
       await pumpDashboard(tester);
       backend.respond = (_) => jsonResponse({

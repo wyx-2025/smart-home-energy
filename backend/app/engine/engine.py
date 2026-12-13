@@ -56,6 +56,7 @@ class RequestResult:
     granted_level: int
     queued: bool = False  # deferrable 是否進了延後佇列
     refused: bool = False  # on-demand 是否被拒絕
+    breaker_tripped: bool = False  # 控制器關閉時，這個請求造成超載、總開關跳脫（提案 6.10）
 
 
 class Engine:
@@ -257,6 +258,7 @@ class Engine:
             granted_level=device.granted_level,
             queued=device_id in self.state.deferred_queue,
             refused=device_id in result.refused,
+            breaker_tripped=result.breaker_tripped,
         )
 
     def _apply_request(self, device_id: str, level: int) -> None:
@@ -268,6 +270,8 @@ class Engine:
             raise DomainError(f"{device.name} 故障中，不接受請求")
         if device.device_class is DeviceClass.ESSENTIAL:
             raise DomainError(f"{device.name} 是基本負載，永遠開著")
+        if self.state.household.breaker_tripped:
+            raise DomainError("總開關已跳脫，全屋斷電；請先到模擬面板重設總開關")
         device.power_at(level)  # 檢查檔位存在，不存在會拋出 DomainError
 
         if device.device_class is DeviceClass.COMFORT:
@@ -412,8 +416,10 @@ class Engine:
         household = self.state.household
         demand = self.state.total_desired_kw()
         household.breaker_tripped = True
+        # 全屋斷電：所有運轉中、排隊中的請求都失效，非基本負載回到 Off；
+        # 基本負載保持「想要開」，重設總開關後就會恢復（提案 6.10）
         for device_id in self.state.devices:
-            self.scheduler.cancel(TimerKind.RUN_COMPLETE, device_id)
+            self._turn_off(device_id)
         self.events.notify(
             NotificationKind.BREAKER_TRIPPED,
             f"Main breaker tripped: demand {demand:.2f} kW exceeded capacity "
@@ -713,10 +719,18 @@ class Engine:
             return
         try:
             self._apply_request(schedule.device_id, schedule.level)
-        except DomainError as exc:
-            name = self.state.devices[schedule.device_id].name
+        except DomainError:
+            device = self.state.devices[schedule.device_id]
             self.events.notify(
                 NotificationKind.SCHEDULE_SKIPPED,
-                f"Scheduled start of {name} skipped: {exc}",
+                f"Scheduled start of {device.name} skipped: {self._skip_reason(device)}.",
                 [schedule.device_id],
             )
+
+    def _skip_reason(self, device: Device) -> str:
+        """排程略過的原因（英文，和其他通知同一種語言；提案 6.8 通知要寫出原因）。"""
+        if device.faulted:
+            return "the device is faulted"
+        if self.state.household.breaker_tripped:
+            return "the main breaker is tripped"
+        return "the request is no longer valid"
