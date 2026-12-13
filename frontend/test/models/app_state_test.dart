@@ -74,6 +74,16 @@ void main() {
     expect(state.deviceById('kettle')!.queuePosition, isNull);
   });
 
+  test('延後佇列：請求時間與已等待時間（提案 6.4）', () {
+    final washer = state.deviceById('washer')!;
+    expect(washer.queuedAtMinute, 780);
+    expect(washer.queuedAtText, 'Day 1 13:00');
+    expect(washer.waitedMinutes, 5);
+    final kettle = state.deviceById('kettle')!;
+    expect(kettle.queuedAtText, isNull);
+    expect(kettle.waitedMinutes, isNull);
+  });
+
   test('住戶與作息', () {
     final alex = state.residentById('alex')!;
     expect(alex.location, 'living');

@@ -1,4 +1,4 @@
-/// 延後佇列：排隊順序與操作（提案 6.4）。
+/// 延後佇列：排隊順序、需要的功率、請求時間、已等待時間與操作（提案 6.4）。
 library;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -35,6 +35,8 @@ class QueuePanel extends ConsumerWidget {
                   [
                     formatKw(d.levelPowerKw[d.desiredLevel - 1]),
                     if (d.runMinutes case final m?) '運轉 $m 分鐘',
+                    if (d.queuedAtText case final at?) '$at 加入',
+                    if (d.waitedMinutes case final w?) '已等 $w 分鐘',
                     if (d.runNowOrdered) '已下「立即執行」，等電中',
                   ].join(' · '),
                 ),

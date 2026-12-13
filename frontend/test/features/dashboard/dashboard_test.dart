@@ -64,6 +64,18 @@ void main() {
     expect(find.text('保留中，到 Day 1 23:00'), findsOneWidget);
   });
 
+  testWidgets('沒人的房間：冷暖氣只是優先度較低，不是不運作（提案 6.3、6.7）', (tester) async {
+    // 樣本裡每個有冷氣的房間都有人或保留中，所以先把 Living room 改成沒人
+    final json = loadFixture('state.json')! as Json;
+    final living = (json['rooms'] as List).cast<Json>().firstWhere(
+      (r) => r['id'] == 'living',
+    );
+    living['effectively_occupied'] = false;
+    await pumpDashboard(tester, Stream.value(AppState.fromJson(json)));
+    expect(find.text('沒人，冷暖氣優先度較低'), findsOneWidget);
+    expect(find.textContaining('冷暖氣不運作'), findsNothing);
+  });
+
   testWidgets('沒有警告時顯示「目前沒有警告」', (tester) async {
     final json = loadFixture('state.json')! as Json;
     json['warnings'] = [];

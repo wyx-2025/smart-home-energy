@@ -25,7 +25,7 @@ class RoomCard extends StatelessWidget {
   /// 房間內所有裝置目前的耗電總和
   final double powerKw;
 
-  /// 房間裡有沒有冷暖氣（沒有就不必提示「冷暖氣不運作」）
+  /// 房間裡有沒有冷暖氣（沒有就不必提示「冷暖氣優先度較低」）
   final bool hasClimateDevice;
 
   /// 按「保留」時呼叫；null 就不顯示按鈕
@@ -105,7 +105,7 @@ class RoomCard extends StatelessWidget {
                       : '預約保留 ${formatClock(hold.startMinute ?? 0)}–${hold.endText}',
                 ),
               if (hasClimateDevice && !room.effectivelyOccupied)
-                const _Line(icon: Icons.ac_unit, text: '沒人，冷暖氣不運作'),
+                const _Line(icon: Icons.ac_unit, text: '沒人，冷暖氣優先度較低'),
               if (onSetHold != null || (hold != null && onCancelHold != null))
                 Padding(
                   padding: const EdgeInsets.only(top: 8),

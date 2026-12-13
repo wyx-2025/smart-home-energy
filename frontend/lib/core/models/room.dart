@@ -54,7 +54,8 @@ class Room {
   final double heatLeakK;
   final OccupancyState occupancy;
 
-  /// 有人、寬限中或保留生效中，恆溫器就會運作
+  /// 有人、寬限中或保留生效中。為 false 時冷暖氣仍會運作，
+  /// 只是分配電力時排在後面（提案 6.3 步驟 8、6.7）
   final bool effectivelyOccupied;
 
   /// 目前在這個房間的住戶 id

@@ -1,6 +1,6 @@
 # 測試用 JSON 樣本
 
-這些檔案是**真的由後端產生**的回應（2026-12-11，後端第 12 步版本），用來確認前端的 fromJson 和後端格式一致。
+這些檔案是**真的由後端產生**的回應（2026-12-11，後端第 12 步版本；2026-12-13 補上佇列的 queued_at_minute、queued_at_text、waited_minutes），用來確認前端的 fromJson 和後端格式一致。
 
 產生方式：用 FastAPI TestClient 依序
 

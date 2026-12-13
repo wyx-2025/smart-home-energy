@@ -232,6 +232,7 @@ class Engine:
         device.started_at = None
         if device.device_class is DeviceClass.DEFERRABLE:
             self.state.deferred_queue.insert(0, device_id)
+            self.state.queued_since[device_id] = self.state.minute
         else:
             device.desired_level = 0
             device.remaining_minutes = None
@@ -283,6 +284,7 @@ class Engine:
         else:  # DEFERRABLE：先排進佇列尾端，再由負載管理器決定能否馬上啟動（提案 6.4）
             device.desired_level = level
             self.state.deferred_queue.append(device_id)
+            self.state.queued_since[device_id] = self.state.minute
 
     def _require_queued(self, device_id: str) -> None:
         """佇列指令只能用在正在排隊的裝置上，否則拋出錯誤（提案 6.9 Invalid input）。"""

@@ -10,6 +10,12 @@ void main() {
     expect(formatClock(1440 + 18 * 60), 'Day 2 18:00');
   });
 
+  test('hhmmOf 只取當天的時:分', () {
+    expect(hhmmOf(0), '00:00');
+    expect(hhmmOf(785), '13:05');
+    expect(hhmmOf(1440 + 18 * 60 + 30), '18:30');
+  });
+
   test('功率、溫度、百分比', () {
     expect(formatKw(3.65), '3.65 kW');
     expect(formatKw(6), '6.00 kW');

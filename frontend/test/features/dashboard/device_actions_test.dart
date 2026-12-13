@@ -168,6 +168,12 @@ void main() {
       expect(backend.lastCall, 'POST /api/queue/washer/front');
     });
 
+    testWidgets('顯示請求時間與已等待時間（提案 6.4）', (tester) async {
+      await pumpDashboard(tester);
+      // 樣本中 EV charger 與洗衣機都在 13:00 加入，現在 13:05
+      expect(find.textContaining('Day 1 13:00 加入 · 已等 5 分鐘'), findsNWidgets(2));
+    });
+
     testWidgets('立即執行容量不足時提示會優先啟動', (tester) async {
       await pumpDashboard(tester);
       backend.respond = (_) =>
@@ -206,6 +212,32 @@ void main() {
       expect(backend.lastCall, 'PUT /api/rooms/living/hold');
       expect(backend.lastBody, {'start': null, 'end': '23:00'});
       expect(find.text('保留 Living room'), findsNothing); // 對話框已關閉
+    });
+
+    testWidgets('結束時間和開始時間相同時擋下，不送出（提案 6.9）', (tester) async {
+      await pumpDashboard(tester);
+      final start = find.widgetWithText(TextFormField, '開始時間（可留空）');
+      final end = find.widgetWithText(TextFormField, '結束時間');
+      const error = '結束時間必須晚於開始時間（不能是同一個時間）';
+
+      await tapAndSettle(tester, find.widgetWithText(TextButton, '保留').first);
+      await tester.enterText(start, '22:00');
+      await tester.enterText(end, '22:00');
+      await tapAndSettle(tester, find.widgetWithText(FilledButton, '設定'));
+      expect(find.text(error), findsOneWidget);
+
+      // 開始留空 = 現在（樣本是 13:05），結束也填 13:05 一樣擋下
+      await tester.enterText(start, '');
+      await tester.enterText(end, '13:05');
+      await tapAndSettle(tester, find.widgetWithText(FilledButton, '設定'));
+      expect(find.text(error), findsOneWidget);
+      expect(backend.requests, isEmpty);
+
+      // 跨過午夜是允許的
+      await tester.enterText(start, '22:00');
+      await tester.enterText(end, '6:00');
+      await tapAndSettle(tester, find.widgetWithText(FilledButton, '設定'));
+      expect(backend.lastBody, {'start': '22:00', 'end': '06:00'});
     });
 
     testWidgets('有保留的房間可以取消', (tester) async {

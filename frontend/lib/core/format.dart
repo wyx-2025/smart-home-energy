@@ -8,10 +8,15 @@ const minutesPerDay = 1440;
 /// 模擬分鐘 → "Day 1 08:00"，和後端 format_clock 相同。
 String formatClock(int minute) {
   final day = minute ~/ minutesPerDay + 1;
+  return 'Day $day ${hhmmOf(minute)}';
+}
+
+/// 模擬分鐘 → 當天的 "HH:MM"，例如 1110 → "18:30"。
+String hhmmOf(int minute) {
   final ofDay = minute % minutesPerDay;
   final hh = (ofDay ~/ 60).toString().padLeft(2, '0');
   final mm = (ofDay % 60).toString().padLeft(2, '0');
-  return 'Day $day $hh:$mm';
+  return '$hh:$mm';
 }
 
 final _kw = NumberFormat('0.00');

@@ -20,7 +20,7 @@ from app.engine.domain import (
 )
 from app.engine.engine import Engine
 from app.engine.occupancy import hold_active, room_occupancy
-from app.engine.state import format_clock
+from app.engine.state import SimulationState, format_clock
 from app.engine.status import derive_status
 
 RECENT_NOTIFICATIONS = 20  # 狀態裡附帶最近幾則通知
@@ -85,6 +85,9 @@ class DeviceOut(BaseModel):
     power_kw: float  # 目前耗電
     remaining_minutes: int | None
     queue_position: int | None  # 在延後佇列的第幾位（從 1 開始）
+    queued_at_minute: int | None  # 加入佇列的模擬分鐘；不在佇列是 null（提案 6.4 request time）
+    queued_at_text: str | None  # 顯示用，例如 "Day 1 18:00"
+    waited_minutes: int | None  # 已經等了幾分鐘（提案 6.4 time waited）
     run_now_ordered: bool
     faulted: bool
 
@@ -251,6 +254,9 @@ def state_out(engine: Engine) -> StateOut:
             power_kw=d.granted_power_kw,
             remaining_minutes=d.remaining_minutes,
             queue_position=queue.index(d.id) + 1 if d.id in queue else None,
+            queued_at_minute=_queued_at(state, d.id),
+            queued_at_text=_fmt_opt(_queued_at(state, d.id)),
+            waited_minutes=_waited(state, d.id),
             run_now_ordered=d.id in state.run_now_orders,
             faulted=d.faulted,
         )
@@ -310,3 +316,21 @@ def state_out(engine: Engine) -> StateOut:
         ],
         notifications=[notification_out(n) for n in state.notifications[-RECENT_NOTIFICATIONS:]],
     )
+
+
+def _queued_at(state: SimulationState, device_id: str) -> int | None:
+    """裝置加入延後佇列的分鐘；不在佇列時回傳 None。"""
+    if device_id not in state.deferred_queue:
+        return None
+    return state.queued_since.get(device_id, state.minute)
+
+
+def _fmt_opt(minute: int | None) -> str | None:
+    """分鐘 → 顯示字串；None 保持 None。"""
+    return None if minute is None else format_clock(minute)
+
+
+def _waited(state: SimulationState, device_id: str) -> int | None:
+    """在佇列中已等待的分鐘數。"""
+    at = _queued_at(state, device_id)
+    return None if at is None else state.minute - at

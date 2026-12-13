@@ -90,6 +90,8 @@ def test_capacity_drop_interrupts_lowest_priority_first(engine):
     assert status(engine, "ev_charger") is DeviceStatus.DEFERRED
     assert engine.state.deferred_queue[0] == "ev_charger"
     assert engine.state.devices["ev_charger"].remaining_minutes == 120 - 30
+    # 請求時間改成被中斷的那一分鐘（提案 6.4）
+    assert engine.state.queued_since["ev_charger"] == engine.state.minute
 
 
 def test_interrupted_device_resumes_with_remaining_time(engine):

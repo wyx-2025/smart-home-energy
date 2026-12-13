@@ -25,6 +25,9 @@ class Device {
     required this.powerKw,
     required this.remainingMinutes,
     required this.queuePosition,
+    this.queuedAtMinute,
+    this.queuedAtText,
+    this.waitedMinutes,
     required this.runNowOrdered,
     required this.faulted,
   });
@@ -75,6 +78,15 @@ class Device {
   /// 在延後佇列的第幾位（從 1 開始）；不在佇列是 null
   final int? queuePosition;
 
+  /// 加入延後佇列的模擬分鐘（請求時間）；不在佇列是 null（提案 6.4）
+  final int? queuedAtMinute;
+
+  /// 請求時間的顯示文字，例如 "Day 1 18:00"
+  final String? queuedAtText;
+
+  /// 在佇列中已等了幾分鐘（提案 6.4 time waited）
+  final int? waitedMinutes;
+
   /// 是否已下「立即執行」但還在等電
   final bool runNowOrdered;
   final bool faulted;
@@ -108,6 +120,9 @@ class Device {
     powerKw: toDouble(json['power_kw']),
     remainingMinutes: json['remaining_minutes'] as int?,
     queuePosition: json['queue_position'] as int?,
+    queuedAtMinute: json['queued_at_minute'] as int?,
+    queuedAtText: json['queued_at_text'] as String?,
+    waitedMinutes: json['waited_minutes'] as int?,
     runNowOrdered: json['run_now_ordered'] as bool,
     faulted: json['faulted'] as bool,
   );

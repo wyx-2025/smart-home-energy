@@ -8,7 +8,9 @@ from __future__ import annotations
 from fastapi import APIRouter
 
 from app.api.deps import ServiceDep, apply, upcoming_minute
+from app.engine.domain import MINUTES_PER_DAY, DomainError
 from app.engine.engine import Engine
+from app.scenarios.loader import parse_hhmm
 from app.schemas.requests import HoldIn, LevelIn, ScheduleIn
 from app.schemas.state import RequestResultOut, RunNowOut, StateOut
 
@@ -43,10 +45,17 @@ async def cancel_queued(device_id: str, service: ServiceDep) -> StateOut:
 
 @router.put("/rooms/{room_id}/hold", response_model=StateOut)
 async def set_hold(room_id: str, body: HoldIn, service: ServiceDep) -> StateOut:
-    """設定房間優先保留（每房一個，新的取代舊的）。時間是接下來第一次到達的 HH:MM。"""
+    """設定房間優先保留（每房一個，新的取代舊的）。時間是接下來第一次到達的 HH:MM。
+
+    結束可以跨過午夜（例如 22:00–06:00）；但結束和開始是同一個 HH:MM 時無法判斷長度，
+    視為「結束沒有晚於開始」而拒絕（提案 6.9 Invalid input）。
+    """
 
     def command(engine: Engine) -> None:
         now = engine.state.minute
+        start_of_day = parse_hhmm(body.start) if body.start else now % MINUTES_PER_DAY
+        if parse_hhmm(body.end) == start_of_day:
+            raise DomainError("優先保留的結束時間必須晚於開始時間（兩者不能是同一個時間）")
         start = upcoming_minute(now, body.start) if body.start else None
         end = upcoming_minute(now, body.end, after=start if start is not None else now)
         engine.set_hold(room_id, end, start)
