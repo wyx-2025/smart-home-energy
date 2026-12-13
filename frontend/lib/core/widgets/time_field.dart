@@ -30,12 +30,16 @@ class TimeField extends StatelessWidget {
     required this.label,
     this.required = true,
     this.helper,
+    this.extraCheck,
   });
 
   final TextEditingController controller;
   final String label;
   final bool required;
   final String? helper;
+
+  /// 格式正確之後的額外檢查（收到整理好的 "HH:MM"），有問題回傳錯誤訊息
+  final String? Function(String hhmm)? extraCheck;
 
   @override
   Widget build(BuildContext context) {
@@ -47,7 +51,12 @@ class TimeField extends StatelessWidget {
         helperText: helper,
         errorMaxLines: 2,
       ),
-      validator: (v) => validateHhmm(v, required: required),
+      validator: (v) {
+        final error = validateHhmm(v, required: required);
+        final hhmm = normalizeHhmm(v);
+        if (error != null || hhmm == null || extraCheck == null) return error;
+        return extraCheck!(hhmm);
+      },
     );
   }
 }

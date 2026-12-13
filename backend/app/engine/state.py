@@ -48,6 +48,7 @@ class SimulationState:
     # ---- 執行期資料 ----
     outdoor_temp_c: float = 0.0  # 目前室外溫度，每個 tick 更新
     deferred_queue: list[str] = field(default_factory=list)  # 延後佇列，存 device id，前面先跑
+    queued_since: dict[str, int] = field(default_factory=dict)  # id → 加入佇列的分鐘（6.4）
     run_now_orders: list[str] = field(default_factory=list)  # 「立即執行」指令，依下令順序
     pending_requests: list[str] = field(default_factory=list)  # 尚未處理的 on-demand 啟動請求
     vacating_until: dict[str, int] = field(default_factory=dict)  # room_id → 寬限結束分鐘

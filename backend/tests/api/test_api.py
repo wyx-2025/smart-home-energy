@@ -105,7 +105,11 @@ def test_invalid_inputs_are_rejected(client: TestClient) -> None:
     r = client.post("/api/queue/washer/run-now")
     assert r.status_code == 400 and "佇列" in r.json()["detail"]
     r = client.put("/api/rooms/living/hold", json={"start": "20:00", "end": "20:00"})
-    assert r.status_code == 200  # end 會算成隔天 20:00，晚於開始
+    assert r.status_code == 400 and "結束時間" in r.json()["detail"]
+    r = client.put("/api/rooms/living/hold", json={"end": "08:00"})  # 現在就是 08:00
+    assert r.status_code == 400
+    r = client.put("/api/rooms/living/hold", json={"start": "22:00", "end": "06:00"})
+    assert r.status_code == 200  # 跨午夜：22:00 到隔天 06:00
     r = client.delete("/api/rooms/kitchen")
     assert r.status_code == 400
     # 找不到 → 404；格式錯誤 → 422（pydantic）
@@ -139,6 +143,24 @@ def test_request_queue_and_run_now(client: TestClient) -> None:
     assert client.post("/api/queue/dishwasher/run-now").json()["started"] is False
     state = client.delete("/api/queue/ev_charger").json()
     assert state["deferred_queue"] == ["dishwasher"]
+
+
+def test_queue_shows_request_time_and_wait(client: TestClient) -> None:
+    """提案 6.4：佇列項目顯示請求時間與已等待時間；移到最前不會改變請求時間。"""
+    client.put("/api/sim/capacity", json={"capacity_kw": 2.5})
+    client.post("/api/devices/washer/level", json={"level": 1})  # 08:00 直接運轉
+    client.post("/api/devices/dishwasher/level", json={"level": 1})  # 08:00 排隊
+    state = client.get("/api/state").json()
+    assert device(state, "washer")["queued_at_minute"] is None  # 沒在排隊
+    assert device(state, "dishwasher")["queued_at_text"] == "Day 1 08:00"
+    assert device(state, "dishwasher")["waited_minutes"] == 0
+
+    client.post("/api/sim/step", json={"minutes": 5})
+    client.post("/api/devices/ev_charger/level", json={"level": 1})  # 08:05 排隊
+    state = client.post("/api/queue/ev_charger/front").json()
+    assert device(state, "dishwasher")["waited_minutes"] == 5
+    assert device(state, "ev_charger")["queued_at_minute"] == 485
+    assert device(state, "ev_charger")["waited_minutes"] == 0
 
 
 def test_hold_and_schedule(client: TestClient) -> None:
