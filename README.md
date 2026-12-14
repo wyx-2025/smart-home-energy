@@ -413,13 +413,13 @@ Power figures are Σg / C in kW. Status names are those of 3.2; the dashboard sh
 | --- | --- |
 | 3.1 Simulated time | T15 |
 | 3.2 Device classes and states | T1, T2, T3, T5, T6, T9 |
-| 3.3 Allocation policy | T1, T2, T3, T5, T10 |
-| 3.4 Deferred queue | T1, T3, T7, T17 |
-| 3.5 Climate model and thermostat | T6, T9 |
+| 3.3 Allocation policy | T1, T2, T3, T5, T10, T19 |
+| 3.4 Deferred queue | T1, T3, T7, T17, T19 |
+| 3.5 Climate model and thermostat | T6, T9, T19, T20 |
 | 3.6 Outdoor temperature | T14 |
-| 3.7 Occupancy, routines and holds | T4, T5, T11 |
+| 3.7 Occupancy, routines and holds | T4, T5, T11, T21 |
 | 3.8 Scheduled operation | T12 |
-| 3.9 Warnings, notifications, log | T1, T2, T3, T6, T7, T8, T10, T12, T13 |
+| 3.9 Warnings, notifications, log | T1, T2, T3, T6, T7, T8, T10, T12, T13, T20 |
 | 3.10 Exceptional situations | T6, T7, T13, T17 |
 | 3.11 Configuration and validation | T16, T18 |
 | 3.12 Controller-disabled mode | T8 |
@@ -655,6 +655,62 @@ Start each of these with “重置回種子家庭” (reset) unless a scenario i
 
 **Expected behavior:** after step 2 the Guest Room is still listed (configuration is stored in SQLite) and the clock is back at 08:00, paused (runtime state is not stored). Loading a scenario in step 3 shows the scenario's rooms but does not delete the Guest Room from the database. After step 4 the configuration is the seed household again and the Guest Room is gone.
 
+#### T19 · Power reserved for an idle AC
+
+**Initial condition:** seed state (Sam in the Study, Study at 28 °C, total 0.25 kW).
+
+**Test actions:**
+
+1. Switch on the Study AC; step 10 minutes three times (08:30).
+2. Card “用電與控制器” → temporary capacity 2.5 → “套用” (apply).
+3. Switch on the Electric kettle (1.8 kW).
+4. Switch on the Washing machine (1.8 kW).
+5. Step 4 minutes.
+
+**Expected behavior:**
+
+- After step 1: the Study is 25.2 °C, inside the hysteresis band, so the Study AC is Idle (待機, 0 kW). Total 0.25 kW.
+- After step 3: the kettle is refused although 2.5 − 0.25 = 2.25 kW is unused, because the Study AC's low level (0.6 kW) is reserved: it will switch on again within minutes (3.3). Notification: “Electric kettle refused: needs 1.80 kW, only 1.65 kW available.”
+- After step 4: the Washing machine is Deferred (queue = Washing machine); total still 0.25 kW. A deferred device must leave the Study AC's standby level free: at 30.5 °C outdoors the room needs 0.02 × 5.5 = 0.11 °C/min at its target, more than low (0.1), so medium (1.0 kW) is reserved and only 2.5 − 0.25 − 1.0 = 1.25 kW is available.
+- After step 5 (08:34): the Study reaches 25.6 °C and its AC switches on at medium (Running, 1.0 kW). Total 1.25 kW; the Washing machine is still Deferred. Without the reserve, the washer would have started at 08:30 and kept 1.8 kW for 60 minutes, leaving the occupied Study's AC without power.
+
+#### T20 · Temperature-only reductions are logged without a notification
+
+**Initial condition:** seed state.
+
+**Test actions:**
+
+1. Set the temporary capacity to 2.0 kW.
+2. Switch on the Study AC and the Bedroom AC.
+3. Step 30 minutes, then 3 minutes, then 1 minute.
+4. Set the temporary capacity to 1.5 kW.
+
+**Expected behavior:**
+
+- After step 2: Study AC Running at high (1.4 kW); Bedroom AC Suspended, because the Bedroom is empty and ranks after the occupied Study. Total 1.65 kW.
+- At 08:30: the Study AC is Idle (Study 25.2 °C), so the Bedroom AC uses the freed power and runs at medium (1.0 kW). Total 1.25 kW. 08:33: unchanged.
+- At 08:34: the Study reaches 25.6 °C and its AC switches on at medium (1.0 kW); the Bedroom AC is Throttled to low (0.6 kW). Total 1.85 kW; warnings High load and Load management active. Nothing but temperatures changed on this tick, so no notification appears; the decision log shows “lower\_climate · ac\_bedroom” with cause “power needed for Study AC”, from\_level 2, to\_level 1 (3.9).
+- After step 4: the Bedroom AC is Suspended. This reduction was caused by an event, so a notification appears: “Climate control in Bedroom lowered: capacity changed to 1.50 kW.” Total 1.25 kW; High load clears.
+
+#### T21 · Replacing an active priority hold
+
+**Initial condition:** seed state (08:00; nobody in the Bedroom, room card shows “沒人”).
+
+**Test actions:**
+
+1. On the Bedroom card press “保留”, leave the start empty, set end 12:00, confirm.
+2. Press “修改保留” (change hold), set start 20:00 and end 22:00, confirm.
+3. Step 4 minutes.
+4. Step 1 minute.
+
+**Expected behavior:**
+
+- After step 1: the card shows “保留中” (hold active until 12:00); the Bedroom is effectively occupied.
+- After step 2: the active hold ends now and the new one waits until 20:00 (“預約保留”). Because the room is empty, it becomes Vacating (“剛離開”) and stays effectively occupied for the 5-minute grace period (3.7).
+- After step 3 (08:04): still Vacating.
+- After step 4 (08:05): Vacant (“沒人”); the card shows “沒人，冷暖氣優先度較低”. The scheduled 20:00–22:00 hold is still listed.
+- For comparison: replacing an active hold with another hold that starts immediately keeps the room effectively occupied without a grace period.
+
 ## 5. How to Run
 
 The whole system runs from one address, http://127.0.0.1:8000: the backend serves the API, the WebSocket and the built web client. No database setup or data import is needed.
@@ -732,7 +788,7 @@ A green “已連線” (connected) light in the top-right corner means the page
 ### 5.6 Automated tests (optional)
 
 ```bash
-cd backend && uv run pytest        # 219 tests: engine, database, scenarios, API
+cd backend && uv run pytest        # 225 tests: engine, database, scenarios, API
 cd frontend && flutter test        # 119 tests: models, API client, every page
 ```
 

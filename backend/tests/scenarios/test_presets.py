@@ -215,3 +215,86 @@ def test_8_same_evening_without_controller_trips_breaker():
         engine.request_level("ev_charger", 1)
     engine.reset_breaker()
     assert engine.state.total_granted_kw() == pytest.approx(0.25)
+
+
+# ---------------------------------------------------------------- 測試指南 T19–T21
+
+
+def _seed() -> Engine:
+    from app.scenarios.loader import load_seed
+
+    return Engine(load_seed())
+
+
+def test_t19_power_is_reserved_for_an_idle_ac():
+    engine = _seed()
+    engine.request_level("ac_study", 1)
+    engine.step(30)  # 08:30
+    assert status(engine, "ac_study") is DeviceStatus.IDLE
+    assert engine.state.rooms["study"].current_temp_c == pytest.approx(25.16, abs=0.01)
+    engine.set_capacity(2.5)
+    # 2.5 − 0.25 = 2.25 kW 沒人用，但要替 Idle 的書房冷氣保留低檔 0.6 kW
+    assert engine.request_level("kettle", 1).refused
+    assert engine.state.notifications[-1].message == (
+        "Electric kettle refused: needs 1.80 kW, only 1.65 kW available."
+    )
+    # 佇列裝置要保留待機檔位（中檔 1.0 kW）：2.5 − 0.25 − 1.0 = 1.25 < 1.8
+    engine.request_level("washer", 1)
+    assert status(engine, "washer") is DeviceStatus.DEFERRED
+    assert engine.state.total_granted_kw() == pytest.approx(0.25)
+    engine.step(4)  # 08:34 書房冷氣重新開機
+    assert status(engine, "ac_study") is DeviceStatus.RUNNING
+    assert engine.state.devices["ac_study"].granted_power_kw == pytest.approx(1.0)
+    assert status(engine, "washer") is DeviceStatus.DEFERRED
+    assert engine.state.total_granted_kw() == pytest.approx(1.25)
+
+
+def test_t20_temperature_only_reduction_is_logged_not_notified():
+    engine = _seed()
+    engine.set_capacity(2.0)
+    engine.request_level("ac_study", 1)
+    engine.request_level("ac_bedroom", 1)
+    assert status(engine, "ac_study") is DeviceStatus.RUNNING
+    assert status(engine, "ac_bedroom") is DeviceStatus.SUSPENDED
+    assert engine.state.total_granted_kw() == pytest.approx(1.65)
+    engine.step(30)  # 08:30
+    assert status(engine, "ac_study") is DeviceStatus.IDLE
+    assert engine.state.devices["ac_bedroom"].granted_power_kw == pytest.approx(1.0)
+    engine.step(3)  # 08:33
+    notes_before = len(engine.state.notifications)
+    log_before = len(engine.state.log)
+    engine.step(1)  # 08:34 書房冷氣重新開機，臥室冷氣被降到低檔
+    assert engine.state.devices["ac_study"].granted_power_kw == pytest.approx(1.0)
+    assert status(engine, "ac_bedroom") is DeviceStatus.THROTTLED
+    assert engine.state.devices["ac_bedroom"].granted_power_kw == pytest.approx(0.6)
+    assert engine.state.total_granted_kw() == pytest.approx(1.85)
+    assert set(engine.state.active_warnings) == {
+        WarningKind.HIGH_LOAD.value,
+        WarningKind.LOAD_MANAGEMENT_ACTIVE.value,
+    }
+    assert len(engine.state.notifications) == notes_before  # 只是溫度變化：不發通知
+    lowered = [e for e in engine.state.log[log_before:] if e.action == "lower_climate"]
+    assert [(e.target, e.cause) for e in lowered] == [("ac_bedroom", "power needed for Study AC")]
+    assert (lowered[0].values["from_level"], lowered[0].values["to_level"]) == (2, 1)
+    # 對照：由事件（降低容量）造成的降檔仍然發通知
+    engine.set_capacity(1.5)
+    assert status(engine, "ac_bedroom") is DeviceStatus.SUSPENDED
+    assert engine.state.notifications[-1].message == (
+        "Climate control in Bedroom lowered: capacity changed to 1.50 kW."
+    )
+    assert set(engine.state.active_warnings) == {WarningKind.LOAD_MANAGEMENT_ACTIVE.value}
+
+
+def test_t21_replacing_an_active_hold_starts_the_grace_period():
+    engine = _seed()
+    engine.set_hold("bedroom", end_minute=12 * 60)
+    assert "bedroom" in effectively_occupied(engine.state)
+    engine.set_hold("bedroom", end_minute=22 * 60, start_minute=20 * 60)
+    assert room_occupancy(engine.state, "bedroom") is OccupancyState.VACATING
+    assert "bedroom" in effectively_occupied(engine.state)
+    engine.step(4)  # 08:04
+    assert room_occupancy(engine.state, "bedroom") is OccupancyState.VACATING
+    engine.step(1)  # 08:05
+    assert room_occupancy(engine.state, "bedroom") is OccupancyState.VACANT
+    assert "bedroom" not in effectively_occupied(engine.state)
+    assert engine.state.holds["bedroom"].start_minute == 20 * 60
