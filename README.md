@@ -695,7 +695,7 @@ flutter build web --no-web-resources-cdn
 cd ..
 ```
 
---no-web-resources-cdn bundles Flutter's rendering engine, so the page works without internet access.
+--no-web-resources-cdn bundles Flutter's rendering engine, so the application itself runs without internet access. The only exception is fonts: the build does not include fonts for Chinese characters, so when the page loads, the browser downloads Noto Sans TC from Google Fonts (fonts.gstatic.com). Internet access is needed only for this font download. Without it, the page still works, but Chinese labels appear as empty boxes; English text and numbers display normally.
 
 ### 5.3 Configure (optional)
 
@@ -744,6 +744,7 @@ cd frontend && flutter test        # 119 tests: models, API client, every page
 | Red “已斷線” (disconnected) light | The backend is not running; start it (5.4). The page reconnects automatically |
 | “address already in use” | Another program uses port 8000; stop it or run uvicorn with --port 8001 |
 | uv or flutter: command not found | Open a new terminal after installing; for Flutter add its bin folder to PATH |
+| Chinese labels show as empty boxes | The browser could not download the Chinese font (5.2). Connect to the internet and reload the page; English text and numbers are not affected |
 
 ### 5.8 Packaging the submission (for the team)
 
